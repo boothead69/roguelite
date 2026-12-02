@@ -13,10 +13,10 @@ function sortRank(&$d) { usort($d, function ($a, $b) { return [(int)$b['win'], $
 function better($n, $o) { return [(int)$n['win'], $n['wave'], $n['kills'], -$n['time']] > [(int)$o['win'], $o['wave'], $o['kills'], -$o['time']]; }
 function pub($r) { return ['name' => $r['name'], 'wave' => (int)$r['wave'], 'kills' => (int)$r['kills'], 'time' => (int)$r['time'], 'lvl' => (int)$r['lvl'], 'hero' => $r['hero'], 'win' => (bool)$r['win']]; }
 
-$realm = (int)($_GET['realm'] ?? 0);
-if ($_SERVER['REQUEST_METHOD'] === 'POST') { $in = json_decode((string)file_get_contents('php://input'), true) ?: []; $realm = (int)($in['realm'] ?? -1); }
+$realm = (int)($_GET['realm'] ?? 0); $sm = !empty($_GET['sm']);   // sm = ranking de quem usou Summon Boss
+if ($_SERVER['REQUEST_METHOD'] === 'POST') { $in = json_decode((string)file_get_contents('php://input'), true) ?: []; $realm = (int)($in['realm'] ?? -1); $sm = !empty($in['sm']); }
 if ($realm < 0 || $realm > 9) out(400, ['error' => 'Invalid realm']);
-$file = $dataDir . '/ashen-ranking-' . $realm . '.json';
+$file = $dataDir . '/ashen-ranking-' . $realm . ($sm ? '-s' : '') . '.json';
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $d = is_file($file) ? (json_decode((string)file_get_contents($file), true) ?: []) : [];
@@ -36,7 +36,7 @@ $win   = !empty($in['win']);
 $hero  = mb_substr(preg_replace('/[^\p{L} ]/u', '', (string)($in['hero'] ?? '')), 0, 14);
 // checagens de plausibilidade (uma onda a cada 30 s; abates e tempo dentro do possível)
 if (mb_strlen($name) < 2 || $wave < 1 || $wave > 60 || $time < 5 || $time > 7200 || $kills < 0 || $kills > $time * 40 || $lvl < 1 || $lvl > 300
-    || $wave > floor($time / 30) + 2) out(400, ['error' => 'Invalid score']);
+    || (!$sm && $wave > floor($time / 30) + 2)) out(400, ['error' => 'Invalid score']);
 
 $ip  = hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '0');
 $now = time();
