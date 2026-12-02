@@ -499,6 +499,7 @@
 </div>
 
 <div id="tree" class="overlay hidden">
+  <button class="big" id="treeBack2" style="position:fixed;top:14px;left:14px;z-index:5;margin:0;padding:8px 26px;font-size:15px">BACK</button>
   <h2>SOUL TREE</h2>
   <p class="souls" id="soulsTree"></p>
   <p class="sub" style="font-size:13px">Every run earns souls — for time survived, kills, level and bosses slain. Talents apply to every future run.</p>
@@ -4905,7 +4906,7 @@ $('verTag').textContent = GAME_VER + ' · see what\'s new in Patch Notes';
 $('creditsBtn').onclick = () => { $('menu').classList.add('hidden'); $('credits').classList.remove('hidden'); };
 $('creditsBack').onclick = () => { $('credits').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 $('treeBtn2').onclick = () => openTree('over');
-$('treeBack').onclick = closeTree;
+$('treeBack').onclick = $('treeBack2').onclick = closeTree;
 $('treeReset').onclick = resetTree;
 $('againBtn').onclick = () => openSelect();
 $('pauseBtn').onclick = () => setPause(true);
