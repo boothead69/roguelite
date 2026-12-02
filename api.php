@@ -8,9 +8,10 @@ $dataDir = $pos !== false ? substr(__DIR__, 0, $pos) : dirname(__DIR__);
 $KEEP = 200;
 
 function out($code, $arr) { http_response_code($code); echo json_encode($arr, JSON_UNESCAPED_UNICODE); exit; }
-// ordem: venceu primeiro, depois onda, abates e menor tempo
-function sortRank(&$d) { usort($d, function ($a, $b) { return [(int)$b['win'], $b['wave'], $b['kills'], -$b['time']] <=> [(int)$a['win'], $a['wave'], $a['kills'], -$a['time']]; }); }
-function better($n, $o) { return [(int)$n['win'], $n['wave'], $n['kills'], -$n['time']] > [(int)$o['win'], $o['wave'], $o['kills'], -$o['time']]; }
+// ordem: vitorias primeiro e, entre elas, o MENOR tempo; sem vitoria: onda, depois abates, depois menor tempo
+function rk($r) { return $r["win"] ? [1, -$r["time"], 0, 0] : [0, $r['wave'], $r['kills'], -$r['time']]; }
+function sortRank(&$d) { usort($d, function ($a, $b) { return rk($b) <=> rk($a); }); }
+function better($n, $o) { return rk($n) > rk($o); }
 function pub($r) { return ['name' => $r['name'], 'wave' => (int)$r['wave'], 'kills' => (int)$r['kills'], 'time' => (int)$r['time'], 'lvl' => (int)$r['lvl'], 'hero' => $r['hero'], 'win' => (bool)$r['win']]; }
 
 $realm = (int)($_GET['realm'] ?? 0); $sm = !empty($_GET['sm']); $dg = (int)($_GET['dg'] ?? 0);   // sm = ranking de quem usou Summon Boss
