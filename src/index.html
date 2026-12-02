@@ -4784,6 +4784,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v46', 'Dec 2, 2026', 'Boss arrows and ranking safety', ['The red BOSS arrow now always shows, however far the boss is, with its distance. During the wave 24 hunt a "Bosses left" list stays on screen.', 'The ranking server now rejects fake victories, and the account database can no longer be wiped by a failed write.']],
   ['v45', 'Dec 2, 2026', 'Corner spawns, Hell Spawn blasts and stat caps', ['Monsters no longer spawn on top of you when you stand in a map corner.', 'Several Hell Spawn explosions in the same instant now hit once instead of stacking into a one-shot.', 'Item bonuses now have caps: cooldown reduction max 60%, crit 75%, evasion 60%, souls +100%, skill area min 30%.', 'Swapping life items no longer heals you, and a bad frame can no longer freeze the game.']],
   ['v44', 'Dec 2, 2026', 'Threat arrows and view distance', ['Arrows on the screen edge show where a horde is coming from (the number is how many), plus blue arrows for champions and a red BOSS arrow. Turn them off in Options.', 'New View distance option (Near / Normal / Far / Wider) in Options, for seeing more of the map at the cost of smaller sprites.', 'Monsters stuck on buildings are now only relocated while off-screen.']],
   ['v43', 'Dec 2, 2026', 'Phone level-up screen and menu hero', ['On phones, the level-up screen is now compact so all 4 cards fit without scrolling (2 columns when the phone is held sideways). Reroll and Banish sit side by side.', 'The hero on the title screen is now the Paladin, walking with animated legs. Cyclone description fixed: it pushes enemies back.']],
@@ -5034,13 +5035,14 @@ let mmOn = store.get('horda_mm', true); mmCv.classList.toggle('off', !mmOn);
 function drawThreats() {
   if (state !== 'play' || !OPT.arrows || !P) return;
   const R = Math.hypot(W, H) / 2 / SCALE, N = 16, cnt = new Array(N).fill(0), near = new Array(N).fill(1e9), champs = [];
-  let boss = null;
+  const bosses = [];
   for (const e of enemies) {
-    if (e.dead || e.type === 'ovo' || e.baalclone) continue;
+    if (e.dead || e.type === 'ovo' || e.type === 'baalclone') continue;
     const dx = (e.x - P.x) * SCALE, dy = (e.y - P.y) * SCALE, sx = W / 2 + dx, sy = H / 2 + dy;
     if (sx > -12 && sx < W + 12 && sy > -12 && sy < H + 12) continue;
-    const d = Math.hypot(e.x - P.x, e.y - P.y); if (d > R * 2.2) continue;
-    if (e.boss) { boss = e; continue; }
+    const d = Math.hypot(e.x - P.x, e.y - P.y);
+    if (e.boss) { bosses.push([e, d]); continue; }   // chefe: seta sempre, por mais longe que esteja
+    if (d > R * 2.2) continue;
     if (e.champ) { champs.push(e); continue; }
     const k = ((Math.round(Math.atan2(dy, dx) / (TAU / N)) % N) + N) % N; cnt[k]++; if (d < near[k]) near[k] = d;
   }
@@ -5056,7 +5058,17 @@ function drawThreats() {
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   for (let k = 0; k < N; k++) if (cnt[k] >= 3) { const f = Math.min(1, cnt[k] / 18), close = Math.max(0, 1 - near[k] / (R * 1.6)); arrow(k * TAU / N, 8 + f * 8, '#ff8a3a', .38 + .3 * f + .25 * close, cnt[k] >= 8 ? String(cnt[k]) : ''); }
   for (const e of champs.slice(0, 3)) arrow(Math.atan2(e.y - P.y, e.x - P.x), 9, '#4a8aff', .8);
-  if (boss) { const pul = .75 + .25 * Math.sin(time * 8); arrow(Math.atan2(boss.y - P.y, boss.x - P.x), 17, '#ff2a2a', pul, 'BOSS'); }
+  bosses.sort((a, b) => a[1] - b[1]);
+  for (const [b, d] of bosses.slice(0, 4)) { const pul = .75 + .25 * Math.sin(time * 8); arrow(Math.atan2(b.y - P.y, b.x - P.x), 17, '#ff2a2a', pul, 'BOSS ' + (d >= 1000 ? (d / 1000).toFixed(1) + 'k' : Math.round(d))); }
+  ctx.restore();
+}
+function drawBossCount() {
+  if (state !== 'play' || !P) return;
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (!ARENA && wave >= 24 && ARENA_DEF[MAPI]) {   // contador fixo durante a caca da onda 24
+    const left = [5, 10, 15, 20].map(w => BOSS_BY_WAVE[w]).filter(t => !bossSlain[t]);
+    if (left.length) { ctx.font = '700 13px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.fillStyle = '#ffd27a'; const t = 'Bosses left: ' + left.map(k => ET[k].name.split(',')[0]).join(' · '); ctx.strokeText(t, W / 2, 62); ctx.fillText(t, W / 2, 62); }
+  }
   ctx.restore();
 }
 function drawMinimap() {
@@ -5204,7 +5216,7 @@ const MB = (() => {
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (hitStop > 0 && state === 'play') { hitStop -= dt; draw(); drawMinimap(); drawThreats(); requestAnimationFrame(loop); return; }
+  if (hitStop > 0 && state === 'play') { hitStop -= dt; draw(); drawMinimap(); drawThreats(); drawBossCount(); requestAnimationFrame(loop); return; }
   try {
   if (state === 'play') {
     update(dt);
@@ -5215,7 +5227,7 @@ function loop(now) {
   draw();
   MB.render();
   drawMinimap();
-  drawThreats();
+  drawThreats(); drawBossCount();
   } catch (err) { try { console.error('loop error', err); ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } catch (e2) {} }   // um erro num quadro nunca congela o jogo
   requestAnimationFrame(loop);
 }
