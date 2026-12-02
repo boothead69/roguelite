@@ -4782,7 +4782,7 @@ const PATCH = [
   ['v2', 'Nov 2026', 'A darker world', ['A darker, dark-fantasy visual style.']],
   ['v1', 'Nov 2026', 'First playable', ['Move your hero, survive endless waves, collect experience crystals and choose 1 of 3 power cards every level.']],
 ];
-const verLbl = id => 'v' + (parseInt(id.slice(1), 10) / 10).toFixed(1);   // v1 -> v0.1, v10 -> v1.0
+const verLbl = id => 'v0.' + parseInt(id.slice(1), 10);   // v1 -> v0.1, v40 -> v0.40 (v1.0 only when the game is finished)
 const GAME_VER = verLbl(PATCH[0][0]);
 function renderNotes() {
   $('notesList').innerHTML = PATCH.map((p, i) => `<div class="pn${i === 0 ? ' new' : ''}"><h4>${verLbl(p[0])} <em>${p[2]}</em><small>${p[1]}</small></h4><ul>${p[3].map(x => `<li>${x}</li>`).join('')}</ul></div>`).join('');
