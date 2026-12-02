@@ -13,10 +13,11 @@ function sortRank(&$d) { usort($d, function ($a, $b) { return [(int)$b['win'], $
 function better($n, $o) { return [(int)$n['win'], $n['wave'], $n['kills'], -$n['time']] > [(int)$o['win'], $o['wave'], $o['kills'], -$o['time']]; }
 function pub($r) { return ['name' => $r['name'], 'wave' => (int)$r['wave'], 'kills' => (int)$r['kills'], 'time' => (int)$r['time'], 'lvl' => (int)$r['lvl'], 'hero' => $r['hero'], 'win' => (bool)$r['win']]; }
 
-$realm = (int)($_GET['realm'] ?? 0); $sm = !empty($_GET['sm']);   // sm = ranking de quem usou Summon Boss
-if ($_SERVER['REQUEST_METHOD'] === 'POST') { $in = json_decode((string)file_get_contents('php://input'), true) ?: []; $realm = (int)($in['realm'] ?? -1); $sm = !empty($in['sm']); }
+$realm = (int)($_GET['realm'] ?? 0); $sm = !empty($_GET['sm']); $dg = (int)($_GET['dg'] ?? 0);   // sm = ranking de quem usou Summon Boss
+if ($_SERVER['REQUEST_METHOD'] === 'POST') { $in = json_decode((string)file_get_contents('php://input'), true) ?: []; $realm = (int)($in['realm'] ?? -1); $sm = !empty($in['sm']); $dg = (int)($in['dg'] ?? 0); }
 if ($realm < 0 || $realm > 9) out(400, ['error' => 'Invalid realm']);
-$file = $dataDir . '/ashen-ranking-' . $realm . ($sm ? '-s' : '') . '.json';
+if ($dg < 0 || $dg > 5 || ($realm < 5 && $dg > 0)) out(400, ['error' => 'Invalid danger']);   // dg 1-5 so vale nos reinos Danger (5-9); sem dg = placar antigo
+$file = $dataDir . '/ashen-ranking-' . $realm . ($dg > 0 ? '-d' . $dg : '') . ($sm ? '-s' : '') . '.json';
 
 if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $d = is_file($file) ? (json_decode((string)file_get_contents($file), true) ?: []) : [];
