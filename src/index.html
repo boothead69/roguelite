@@ -654,12 +654,12 @@ const cv = $('c'), ctx = cv.getContext('2d');
 const LC = document.createElement('canvas'), lctx = LC.getContext('2d');
 const LR = 0.5;
 let W = 0, H = 0, DPR = 1, SCALE = 1, RESOPT = 'auto';
-let ZOOMK = 'normal';
+let ZOOMK = 'normal', DYNQ = 1, dynEma = 16, dynT = 0;   // DYNQ: resolucao dinamica (modo Auto)
 const ZOOMS = { near: 1.15, normal: 1, far: 0.82, wider: 0.68 };   // distancia de visao (opcao)
 let hudH = 0;   // altura do painel inferior (para a camera compensar)
 function resize() {
   { const d0 = window.devicePixelRatio || 1, touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;   // resolucao: Auto limita telas de toque a 1,25x
-    DPR = RESOPT === 'auto' ? Math.min(d0, touch ? 1.25 : 2) : Math.max(0.5, Math.min(2, d0) * parseFloat(RESOPT)); }
+    DPR = RESOPT === 'auto' ? Math.min(d0, touch ? 1.25 : 2) * DYNQ : Math.max(0.5, Math.min(2, d0) * parseFloat(RESOPT)); }
   W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   LC.width = Math.ceil(W * LR); LC.height = Math.ceil(H * LR);
@@ -840,16 +840,16 @@ const SK = {
   espiritos: { name: 'Vengeful Spirits', col: '#a8f0ff', evoReq: 'ima', evoName: 'Legion of Souls', evoDesc: '6 spirits that hunt enemies relentlessly.',
     d: ['A spirit that hunts an enemy.', '+1 spirit.', '+Damage.', '+1 spirit, lower cooldown.', '+1 spirit, +damage.'],
     dmg: [22, 25, 32, 40, 47, 65], cd: [1.76, 1.6, 1.44, 1.28, 1.12, 0.8], n: [1, 2, 2, 3, 4, 6] },
-  escudo: { name: 'Bone Shield', col: '#e8e0c8', evoReq: 'esquiva', evoName: 'Bone Armor', evoDesc: 'A shield that absorbs 110 damage and rebuilds in 4.5 s.',
+  escudo: { name: 'Bone Shield', col: '#e8e0c8', evoReq: 'esquiva', evoName: 'Bone Armor', evoDesc: 'A big shield (stronger in harder realms) that rebuilds in 4.5 s.',
     d: ['Bones circle you and absorb 15 damage; rebuilds afterwards.', 'Absorbs 25.', 'Absorbs 35, rebuilds faster.', 'Absorbs 50.', 'Absorbs 70.'],
     amt: [15, 25, 35, 50, 70, 110], cd: [8, 7.5, 6.8, 6.4, 6, 4.5] },
   martelo: { name: 'Blessed Hammer', col: '#ffd98a', evoReq: 'furia', evoName: 'Final Judgment', evoDesc: '4 hammers in a wide spiral with heavy holy damage.',
     d: ['A hammer that spirals out from where you stand.', '+Damage.', '+1 hammer.', '+Damage, lower cooldown.', '+1 hammer, +damage.'],
     dmg: [8, 10, 11, 14, 17, 24], cd: [1.8, 1.6, 1.5, 1.3, 1.1, 0.8], n: [1, 1, 2, 2, 3, 4] },
-  gelo: { name: 'Frost Nova', col: '#9fe8ff', evoReq: 'regen', evoName: 'Blizzard', evoDesc: 'An immense ice blast that freezes for 4 s.',
+  gelo: { name: 'Frost Nova', col: '#9fe8ff', evoReq: 'regen', evoName: 'Blizzard', evoDesc: 'An immense ice blast that slows enemies by 55% for 4 s.',
     d: ['An ice blast that hurts and slows.', '+Radius.', '+Damage, longer slow.', '+Radius, lower cooldown.', '+Radius, +damage.'],
     dmg: [12, 15, 20, 24, 30, 42], cd: [4, 3.6, 3.2, 2.8, 2.4, 2.0], rad: [120, 140, 160, 180, 205, 250], slow: [1.5, 2, 2.4, 2.6, 3, 4] },
-  trovao: { name: 'Thunder Strike', col: '#fff08a', evoReq: 'foco', evoName: 'Judgment Storm', evoDesc: '6 lightning bolts crash down every 1.1 s.',
+  trovao: { name: 'Thunder Strike', col: '#fff08a', evoReq: 'foco', evoName: 'Judgment Storm', evoDesc: '6 lightning bolts crash down every 1.5 s.',
     d: ['Lightning strikes a random enemy after a short warning.', '+1 bolt, +damage.', '+Damage.', '+1 bolt, lower cooldown.', '+1 bolt, +damage.'],
     dmg: [25, 32, 40, 47, 58, 81], n: [1, 2, 2, 3, 4, 6], cd: [2.4, 2.2, 2.0, 1.8, 1.6, 1.1] },
   muralha: { name: 'Fire Wall', col: '#ff8a2a', evoReq: 'armadura', evoName: 'Inferno Barrier', evoDesc: 'A huge, long-lasting wall of 7 flame pillars.',
@@ -861,7 +861,7 @@ const SK = {
   espinhos: { name: 'Earth Spikes', col: '#c8b48a', evoReq: 'amplitude', evoName: 'Fissure', evoDesc: 'A giant crack of spikes runs across the whole screen.',
     d: ['Spikes erupt in a line toward the nearest enemy.', '+Damage.', '+Longer line.', '+Damage, lower cooldown.', '+Longer line, +damage.'],
     dmg: [29, 36, 43, 52, 63, 86], len: [5, 6, 7, 8, 9, 12], cd: [2.4, 2.2, 2.0, 1.8, 1.6, 1.2] },
-  fonte: { name: 'Life Spring', col: '#6affb0', evoReq: 'regen', evoName: 'Fountain of Life', evoDesc: 'A huge spring that heals 5 life per second for 9 s.',
+  fonte: { name: 'Life Spring', col: '#6affb0', evoReq: 'regen', evoName: 'Fountain of Life', evoDesc: 'A huge spring that heals life over time for 9 s.',
     d: ['Leaves a spring that heals you while you stand in it.', '+Healing.', '+Duration.', '+Healing, +area.', '+Duration, +healing.'],
     heal: [1, 1.5, 2, 2.5, 3, 5], dur: [5, 5, 6, 6, 7, 9], cd: [11, 10, 9.5, 9, 8.5, 7], rad: [80, 90, 100, 110, 120, 150] },
   minas: { name: 'Proximity Mines', col: '#e0a040', evoReq: 'letal', evoName: 'Cluster Mines', evoDesc: '4 huge mines that detonate when enemies get close.',
@@ -879,7 +879,7 @@ const SK = {
   nevasca: { name: 'Blizzard', col: '#bfeaff', evoReq: 'sabedoria', evoName: 'Absolute Zero', evoDesc: '5 vast ice storms that slow everything inside.',
     d: ['An ice storm that hurts and slows enemies inside.', '+1 storm.', '+Damage, lasts longer.', '+1 storm, lower cooldown.', '+Radius, +damage.'],
     dmg: [4, 5, 6, 7, 9, 13], n: [1, 2, 2, 3, 3, 5], dur: [3, 3.5, 4, 4, 4.5, 5.5], cd: [6, 5.6, 5.2, 4.8, 4.4, 3.4], r: [120, 125, 135, 145, 155, 190] },
-  tornado: { name: 'Cyclone', col: '#9fe0d0', evoReq: 'botas', evoName: 'Hurricane', evoDesc: '4 huge cyclones that suck in and shred enemies.',
+  tornado: { name: 'Cyclone', col: '#9fe0d0', evoReq: 'botas', evoName: 'Hurricane', evoDesc: '4 huge cyclones that push enemies back and shred them.',
     d: ['A slow cyclone that pushes enemies back and shreds them.', '+Damage.', '+1 cyclone.', '+Damage, lower cooldown.', '+1 cyclone, +damage.'],
     dmg: [14, 16, 20, 24, 30, 42], n: [1, 1, 2, 2, 3, 4], cd: [3, 2.8, 2.6, 2.3, 2.0, 1.5] }
 };
@@ -887,9 +887,11 @@ const NEW_SK = { trovao: 1, muralha: 1, chakram: 1, espinhos: 1, fonte: 1, minas
 // balanceamento: skills novas com metade do dano e recarga 40% maior
 for (const id in NEW_SK) { const D = SK[id]; if (D.dmg) D.dmg = D.dmg.map(v => Math.max(1, Math.round(v * 0.5 * 10) / 10)); if (D.cd) D.cd = D.cd.map(v => Math.round(v * 1.4 * 100) / 100); }
 SK.dreno.tick = 0.4;
+// skills que ficaram muito atras do resto (bench: Soul Drain 142, Cyclone 178, Spikes 188, Mines 210, Thunder 277 contra 600-1500 das melhores)
+for (const [id, m] of [['dreno', 2.2], ['tornado', 1.9], ['espinhos', 1.5], ['minas', 1.4], ['trovao', 1.25]]) SK[id].dmg = SK[id].dmg.map(v => Math.round(v * m * 10) / 10);
 // sinergias: ativam sozinhas quando as duas skills estão no nível máximo (5 ou evoluídas)
 const SYN = [
-  { id: 'cata', a: 'meteoro', b: 'gelo', name: 'Cataclysm', d: 'Meteors freeze everything they hit and burst into a ring of frost.' },
+  { id: 'cata', a: 'meteoro', b: 'gelo', name: 'Cataclysm', d: 'Meteors chill everything they hit and burst into a ring of frost.' },
   { id: 'conduct', a: 'relampago', b: 'gelo', name: 'Superconductor', d: 'Lightning deals +60% to slowed enemies and chills whatever it hits.' },
   { id: 'toxic', a: 'aura', b: 'veneno', name: 'Toxic Inferno', d: 'Poison clouds hit 60% harder and your aura is 25% larger.' },
   { id: 'arcorb', a: 'orbe', b: 'raio', name: 'Arc Orbs', d: 'Your orbs fire arcane missiles at the nearest enemy.' },
@@ -1501,10 +1503,10 @@ const MAPS = [
     hp: 4.5, dmg: 2.2, xp: 1.7, souls: 2.3, sat: 0.36, mul: '#cdd8ee', tint: '#7f9cd0', amb: 'snow', light: 'rgba(255,160,70,',
     boss: { reiCaido: 'Szarak the Burning', necro: 'Valnorak', golem: 'Rockjaw Thresh', aranhaMae: 'Shardsnap', terror: 'Malgrath, Lord of Ruin' } },
   { id: 'inferno', name: 'The Burning Hells', desc: 'A city of basalt and brimstone, split by rivers of lava. You must accept a curse to enter.', floor: 'floor4.webp', bld: 'bld4.webp', props: 'props4.webp', data: MAPDATA.inferno,
-    hp: 7.5, dmg: 3, xp: 2.1, souls: 3.4, sat: 0.38, mul: '#f2c8b4', tint: '#b8341c', amb: 'embers', light: 'rgba(255,110,40,', curses: 1,
+    hp: 6.5, dmg: 2.7, xp: 2.1, souls: 3.4, sat: 0.38, mul: '#f2c8b4', tint: '#b8341c', amb: 'embers', light: 'rgba(255,110,40,', curses: 1,
     boss: { reiCaido: 'Fangmaw', necro: 'Lord Marrowen', golem: 'Soulblight Herald', aranhaMae: 'Grand Vizier of Ruin', terror: 'Ignarok, Lord of Cinders' } },
   { id: 'vazio', name: 'The Void Citadel', desc: 'Shattered halls drifting at the edge of oblivion. You must accept two curses to enter.', floor: 'floor5.webp', bld: 'bld5.webp', props: 'props5.webp', data: MAPDATA.vazio,
-    hp: 12, dmg: 4, xp: 2.6, souls: 4.8, sat: 0.32, mul: '#cfc8f2', tint: '#6a4cc8', amb: 'void', light: 'rgba(130,200,255,', curses: 2,
+    hp: 9.5, dmg: 3.3, xp: 2.6, souls: 4.8, sat: 0.32, mul: '#cfc8f2', tint: '#6a4cc8', amb: 'void', light: 'rgba(130,200,255,', curses: 2,
     boss: { reiCaido: 'Sorrek the Overseer', necro: 'Grimskin', golem: 'Skullsplitter Brakk', aranhaMae: 'Lysor the Tormentor', terror: 'The Hollow Sovereign' } },
 ];
 const HEROES = [
@@ -2481,7 +2483,7 @@ function damagePlayer(d, src) {
   d *= (1 - Math.min(40, P.dr || 0) / 100) * MAPC.dmg * DG.dmg * (P.takenMul || 1) * TUNE.taken * (src && typeof src === 'object' ? (src.boss ? TUNE.bossDmg : TUNE.mobDmg) : 1);
   const ny = P.y - 34 * VS;
   if (Math.random() < Math.min(0.6, P.evade)) { P.inv = 0.25; addNum(P.x + rand(-6, 6), ny, 'DODGE', '#7fe0ff', 12, false, true); SFX.play('dodge'); return; }
-  let dmg = Math.max(1, Math.round(d - P.armor));
+  let dmg = Math.max(1, Math.round(Math.max(d * 0.35, d - P.armor)));   // armadura reduz no maximo 65% (antes zerava o dano nos reinos 1-3)
   P.inv = 0.35; RS.hits++;
   if (P.thorn > 0) {
     let t = src && src.hp !== undefined && !src.dead ? src : null;
@@ -2765,6 +2767,12 @@ function bossAI(e, dt, dx, dy, d) {
 // =====================================================================
 function update(dt) {
   musicTick(dt);
+  if (zones.length > 140) zones.splice(0, zones.length - 140);   // tetos: com recarga muito baixa as listas cresciam sem limite e derrubavam o fps
+  if (shots.length > 500) shots.splice(0, shots.length - 500);
+  if (zaps.length > 200) zaps.splice(0, zaps.length - 200);
+  if (meteors.length > 150) meteors.splice(0, meteors.length - 150);
+  if (fx.length > 300) fx.splice(0, fx.length - 300);
+  if (parts.length > 900) parts.splice(0, parts.length - 900);
   if (P && state === 'play' && P.maxHp > 0) RS.minHp = Math.min(RS.minHp, P.hp / P.maxHp);
   petUpdate(dt);
   navUpdate(dt);
@@ -3770,13 +3778,13 @@ function draw() {
   // partículas
   ctx.globalCompositeOperation = 'lighter';
   for (const p of parts) {
-    if (!p.glow) continue;
+    if (!p.glow || !vis(p.x, p.y, 12)) continue;
     ctx.globalAlpha = clamp(p.life / p.max, 0, 1); ctx.fillStyle = p.col;
     ctx.beginPath(); ctx.arc(p.x, p.y, p.size * (0.5 + p.life / p.max * .5), 0, TAU); ctx.fill();
   }
   ctx.globalCompositeOperation = 'source-over';
   for (const p of parts) {
-    if (p.glow) continue;
+    if (p.glow || !vis(p.x, p.y, 12)) continue;
     ctx.globalAlpha = clamp(p.life / p.max * 1.5, 0, 1); ctx.fillStyle = p.col;
     ctx.fillRect(p.x - p.size / 2, p.y - p.size / 2, p.size, p.size);
   }
@@ -3907,7 +3915,8 @@ function draw() {
     if (!vis(g.x, g.y, 10)) continue;
     const s = g.v >= 20 ? 7 : g.v >= 5 ? 5.5 : 4.2, c = g.v >= 20 ? '#ff5a3a' : g.v >= 5 ? '#5dff8a' : '#6f8aff';
     const bob = Math.sin(time * 3 + g.ph) * 1.5;
-    ctx.globalAlpha = .9; ctx.fillStyle = c; ctx.shadowColor = c; ctx.shadowBlur = 8;
+    ctx.globalAlpha = .55; ctx.drawImage(gemGlow(c), g.x - 14, g.y + bob - 14, 28, 28);   // brilho pre-desenhado (shadowBlur por gema e muito caro)
+    ctx.globalAlpha = .95; ctx.fillStyle = c;
     ctx.beginPath(); ctx.moveTo(g.x, g.y - s * 1.4 + bob); ctx.lineTo(g.x + s, g.y + bob); ctx.lineTo(g.x, g.y + s * 1.4 + bob); ctx.lineTo(g.x - s, g.y + bob); ctx.closePath(); ctx.fill();
   }
   ctx.shadowBlur = 0; ctx.globalAlpha = 1;
@@ -4276,6 +4285,13 @@ function applyMods(m, sg) {
 }
 const ICO_ROWS = 4;
 function icoCSS(ic) { const c = ic % 16, r = Math.floor(ic / 16); return `background-image:url(sprites/items.png?v=48);background-size:1600% ${ICO_ROWS * 100}%;background-position:${c / 15 * 100}% ${r / (ICO_ROWS - 1) * 100}%;image-rendering:pixelated`; }
+const GEMG = {};
+function gemGlow(c) {
+  let cv2 = GEMG[c]; if (cv2) return cv2;
+  cv2 = GEMG[c] = document.createElement('canvas'); cv2.width = cv2.height = 28;
+  const g = cv2.getContext('2d'), gr = g.createRadialGradient(14, 14, 1, 14, 14, 14); gr.addColorStop(0, c); gr.addColorStop(1, 'rgba(0,0,0,0)');
+  g.fillStyle = gr; g.fillRect(0, 0, 28, 28); return cv2;
+}
 function drawIcon(ic, x, y, sz) {
   if (!itemImg.complete || !itemImg.naturalWidth) return;
   ctx.imageSmoothingEnabled = false;
@@ -4508,15 +4524,25 @@ function showCards(title, choices, canReroll) {
   $('cardsBox').classList.remove('hidden');
   setTimeout(() => [...box.children].forEach(el => el.classList.remove('disabled')), 450);
 }
+// REINO DO DIA: um reino desbloqueado muda a cada dia (mesma data = mesmo reino) e da +50% de almas
+function dailyRealm() {
+  const d = new Date(), k = d.getFullYear() * 400 + d.getMonth() * 32 + d.getDate();
+  return ((k * 2654435761) >>> 7) % ((META.mapMax || 0) + 1);
+}
+const DAILY_MUL = 1.5;
 function openLevelUp() {
   const ch = buildChoices();
   if (ch.length === 1 && ch[0].kind === 'heal') {
     // tudo no máximo: cada nível vira 1 poção no cinto, sem pausar o jogo
     const n = pending; pending = 0;
     let got = 0;
-    for (let i = 0; i < n; i++) { if (P.belt.length < P.beltMax) { P.belt.push(1); got++; } else P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.25); }
+    for (let i = 0; i < n; i++) {   // LIMIT BREAK: com tudo no maximo, cada nivel da um bonus permanente (e uma poção a cada 5)
+      P.lb = (P.lb || 0) + 1; P.dmgMul += 0.02; P.speed *= 1.003; P.cdMul *= 0.995;
+      { const fr = P.hp / Math.max(1, P.maxHp); P.maxHp += 4; P.hp = Math.min(P.maxHp, fr * P.maxHp + 4); }
+      if (P.lb % 5 === 0) { if (P.belt.length < P.beltMax) { P.belt.push(1); got++; } else P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.25); }
+    }
     renderBelt(); SFX.play('potion');
-    addNum(P.x, P.y - 50, got ? (got > 1 ? '+' + got + ' Potions' : '+1 Potion') : 'Belt full: healed', '#ff6a5a', 14);
+    addNum(P.x, P.y - 50, 'LIMIT BREAK ' + P.lb + (got ? ' · +Potion' : ''), '#ffd24a', 14);
     return;
   }
   showCards('LEVEL UP', ch, true);
@@ -4575,7 +4601,7 @@ function gameOver(win) {
   $('stats').innerHTML = `<span>Time</span><b>${fmtTime(realT)}</b><span>Level</span><b>${P.lvl}</b><span>Kills</span><b>${kills}</b><span>Wave</span><b>${wave}</b>${DNG ? `<span>Danger</span><b>${DNG} · ${DANGER[DNG].name}</b>` : ''}<span>Best</span><b>${fmtTime(b.t)}${b.win ? ' (victory)' : ''}${isBest ? ' ★' : ''}</b>`;
   $('dmOver').innerHTML = meterHTML(false);
   const sT = Math.floor(realT / 10), sK = Math.floor(kills / 25), sL = P.lvl * 2, sB = bossKills * 25, sW = win ? 100 : 0;
-  const raw = sT + sK + sL + sB + sW, mult = MAPC.souls * DG.souls * TUNE.souls * 0.2 * (1 + ml('ganancia') * 0.08) * (1 + Math.min(100, P.soulMul || 0) / 100);
+  const raw = sT + sK + sL + sB + sW, mult = MAPC.souls * DG.souls * (MAPI === dailyRealm() ? DAILY_MUL : 1) * TUNE.souls * 0.2 * (1 + ml('ganancia') * 0.08) * (1 + Math.min(100, P.soulMul || 0) / 100);
   const souls = Math.round(raw * mult);
   chalCheck();
   let unlockMsg = runChal.length ? 'Challenge complete — skin unlocked: ' + runChal.join(', ') : '';
@@ -4736,7 +4762,7 @@ function renderSelect() {
   });
   $('mapRow').innerHTML = MAPS.map((m, i) => {
     const ok = i <= META.mapMax, sel = i === MAPI;
-    return `<div class="mcard${sel ? ' sel' : ''}${ok ? '' : ' lock'}" data-m="${i}"><b>${ok ? m.name : '???'}</b><span>${ok ? m.desc : 'Defeat the final boss of ' + MAPS[i - 1].name + ' to unlock.'}</span>
+    return `<div class="mcard${sel ? ' sel' : ''}${ok ? '' : ' lock'}" data-m="${i}"><b>${ok ? m.name : '???'}${ok && i === dailyRealm() ? ' <em style="color:#ffd24a;font-style:normal;font-size:11px">★ TODAY +50% souls</em>' : ''}</b><span>${ok ? m.desc : 'Defeat the final boss of ' + MAPS[i - 1].name + ' to unlock.'}</span>
       <i>${i === 0 ? 'Normal difficulty' : `Enemies ×${m.hp} life · ×${m.dmg} damage · souls ×${m.souls}`}</i></div>`;
   }).join('');
   $('mapRow').querySelectorAll('.mcard').forEach(el => el.onclick = () => {
@@ -4784,6 +4810,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v47', 'Dec 2, 2026', 'Balance pass, Limit Break and Realm of the Day', ['Realms 4 and 5 are less brutal: enemy life and damage lowered (Burning Hells x7.5 to x6.5 life, Void Citadel x12 to x9.5), which also shortens the final bosses.', 'Armor can now remove at most 65% of a hit, so it no longer erases all damage in the early realms.', 'Soul Drain, Cyclone, Earth Spikes, Proximity Mines and Thunder Strike deal more damage.', 'LIMIT BREAK: once every power is maxed, each level gives +2% damage, +4 life and a little speed and cooldown (and a potion every 5).', 'REALM OF THE DAY: one unlocked realm changes every day and gives +50% souls.', 'Better performance on phones: dynamic resolution, cheaper gems and effect caps.']],
   ['v46', 'Dec 2, 2026', 'Boss arrows and ranking safety', ['The red BOSS arrow now always shows, however far the boss is, with its distance. During the wave 24 hunt a "Bosses left" list stays on screen.', 'The ranking server now rejects fake victories, and the account database can no longer be wiped by a failed write.']],
   ['v45', 'Dec 2, 2026', 'Corner spawns, Hell Spawn blasts and stat caps', ['Monsters no longer spawn on top of you when you stand in a map corner.', 'Several Hell Spawn explosions in the same instant now hit once instead of stacking into a one-shot.', 'Item bonuses now have caps: cooldown reduction max 60%, crit 75%, evasion 60%, souls +100%, skill area min 30%.', 'Swapping life items no longer heals you, and a bad frame can no longer freeze the game.']],
   ['v44', 'Dec 2, 2026', 'Threat arrows and view distance', ['Arrows on the screen edge show where a horde is coming from (the number is how many), plus blue arrows for champions and a red BOSS arrow. Turn them off in Options.', 'New View distance option (Near / Normal / Far / Wider) in Options, for seeing more of the map at the cost of smaller sprites.', 'Monsters stuck on buildings are now only relocated while off-screen.']],
@@ -5216,6 +5243,10 @@ const MB = (() => {
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
+  if (state === 'play' && RESOPT === 'auto') {   // se o quadro passa de ~26 ms por 3 s, baixa a resolucao; se sobra folga, sobe de volta
+    dynEma += (Math.min(0.1, dt) * 1000 - dynEma) * 0.05; dynT += dt;
+    if (dynT > 3) { dynT = 0; if (dynEma > 26 && DYNQ > 0.62) { DYNQ = Math.max(0.6, DYNQ - 0.15); resize(); } else if (dynEma < 18 && DYNQ < 1) { DYNQ = Math.min(1, DYNQ + 0.1); resize(); } }
+  }
   if (hitStop > 0 && state === 'play') { hitStop -= dt; draw(); drawMinimap(); drawThreats(); drawBossCount(); requestAnimationFrame(loop); return; }
   try {
   if (state === 'play') {
