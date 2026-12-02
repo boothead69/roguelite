@@ -688,6 +688,7 @@ addEventListener('keydown', e => {
   if (k === 'escape' && state === 'inv') closeInv();
 });
 addEventListener('keyup', e => { keys[e.key.toLowerCase()] = false; });
+addEventListener('blur', () => { for (const k in keys) keys[k] = false; });   // alt-tab nao deixa tecla presa
 const joy = { on: false, id: null, sx: 0, sy: 0, x: 0, y: 0 };
 cv.addEventListener('pointerdown', e => {
   if (state !== 'play') return;
@@ -1379,7 +1380,7 @@ function fxD(n, sx, sy, x, y, s, o) {
 const FXA = (col, row, x, y, s, o) => fxD('a', col * 64, row * 64, x, y, s, o);
 const FXS = (n, f, x, y, s, o) => fxD(n, f * 64, 0, x, y, s, o);
 function fxMeteor(x, y, sk) {
-  return FXA(0, Math.floor(time * 16) % 5, x, y, Math.min(150, 96 * P.area), { rot: Math.atan2(520, -140), hue: sk ? fxShift(hexHue(sk.glow), 25) : 0 });
+  return FXA(0, Math.floor(time * 16) % 5, x, y, Math.min(150, 96 * PA()), { rot: Math.atan2(520, -140), hue: sk ? fxShift(hexHue(sk.glow), 25) : 0 });
 }
 function fxBoom(f, k) {
   const fr = Math.min(4, Math.floor((1 - k) * 5)), C = f.c;
@@ -2149,9 +2150,15 @@ function randomEnemyNear(range) {
 // criação de inimigos
 // =====================================================================
 function edgePos(ang) {
-  const a = ang === undefined ? rand(0, TAU) : ang;
+  let a = ang === undefined ? rand(0, TAU) : ang;
   const R = Math.hypot(W, H) / 2 / SCALE + 60;
-  return [clamp(P.x + Math.cos(a) * R, -M + 30, M - 30), clamp(P.y + Math.sin(a) * R, -M + 30, M - 30)];
+  for (let i = 0; i < 40; i++) {   // so aceita pontos DENTRO do mapa (antes o clamp empurrava o spawn para cima do heroi nos cantos)
+    const x = P.x + Math.cos(a) * R, y = P.y + Math.sin(a) * R;
+    if (x >= -M + 30 && x <= M - 30 && y >= -M + 30 && y <= M - 30) return [x, y];
+    a = rand(0, TAU);
+  }
+  const b = Math.atan2(-P.y, -P.x);   // heroi encurralado: nasce do lado do centro do mapa
+  return [clamp(P.x + Math.cos(b) * R, -M + 30, M - 30), clamp(P.y + Math.sin(b) * R, -M + 30, M - 30)];
 }
 function spawnEnemy(type, x, y, champ) {
   const T = ET[type];
@@ -2412,7 +2419,7 @@ function hurt(e, base, kx, ky, dot) {
   if (e.inv > 0) { if (!dot && Math.random() < 0.15) addNum(e.x, e.y - 120, 'IMMUNE', '#7aff6a', 12); return; }
   const ny = e.y - spriteH(e.type) * (e.r / ET[e.type].r) * 1.05;
   if (!dot && Math.random() < P.miss) { addNum(e.x + rand(-6, 6), ny, 'MISS', '#9a9a9a', 11); return; }
-  const crit = Math.random() < P.crit;
+  const crit = Math.random() < Math.min(0.75, P.crit);
   const cond = 1 + ((e.boss ? P.bossDmg : 0) + (e.champ ? P.eliteDmg : 0) + (P.hp < P.maxHp * 0.5 ? P.lowDmg : 0) + (P.hp >= P.maxHp * 0.9 ? P.fullDmg : 0)) / 100;
   let d = Math.max(1, Math.round(base * P.dmgMul * cond * TUNE.dmg * (crit ? P.critDmg : 1)));
   d = Math.max(1, Math.round(d / (e.boss ? TUNE.bossHp : e.champ ? TUNE.blueHp : TUNE.mobHp)));
@@ -2473,7 +2480,7 @@ function damagePlayer(d, src) {
   if (P.inv > 0 || state !== 'play' || winT >= 0) return;   // final boss morto: sem dano durante a animacao de vitoria
   d *= (1 - Math.min(40, P.dr || 0) / 100) * MAPC.dmg * DG.dmg * (P.takenMul || 1) * TUNE.taken * (src && typeof src === 'object' ? (src.boss ? TUNE.bossDmg : TUNE.mobDmg) : 1);
   const ny = P.y - 34 * VS;
-  if (Math.random() < Math.min(0.75, P.evade)) { P.inv = 0.25; addNum(P.x + rand(-6, 6), ny, 'DODGE', '#7fe0ff', 12, false, true); SFX.play('dodge'); return; }
+  if (Math.random() < Math.min(0.6, P.evade)) { P.inv = 0.25; addNum(P.x + rand(-6, 6), ny, 'DODGE', '#7fe0ff', 12, false, true); SFX.play('dodge'); return; }
   let dmg = Math.max(1, Math.round(d - P.armor));
   P.inv = 0.35; RS.hits++;
   if (P.thorn > 0) {
@@ -2516,22 +2523,22 @@ function updateSkills(dt) {
     if (id === 'raio' && s.t <= 0) {
       const n = D.n[L], tg = nearestN(P.x, P.y, n, 650);
       if (!tg.length) { s.t = 0.1; continue; }
-      s.t = D.cd[L] * P.cdMul; SFX.play(id);
+      s.t = D.cd[L] * cdEff(); SFX.play(id);
       for (let i = 0; i < n; i++) {
         const e = tg[i % tg.length];
         const a = Math.atan2(e.y - P.y, e.x - P.x) + (i >= tg.length ? (i - tg.length + 1) * 0.18 : 0);
-        shots.push({ k: 'raio', x: P.x, y: P.y - 14, vx: Math.cos(a) * 540, vy: Math.sin(a) * 540, r: (s.evo ? 8 : 6) * P.area, dmg: D.dmg[L], pierce: D.pierce[L], life: 1.3, col: skinOf('raio') ? skinOf('raio').col : s.evo ? '#cfe0ff' : D.col, hit: new Set() });
+        shots.push({ k: 'raio', x: P.x, y: P.y - 14, vx: Math.cos(a) * 540, vy: Math.sin(a) * 540, r: (s.evo ? 8 : 6) * PA(), dmg: D.dmg[L], pierce: D.pierce[L], life: 1.3, col: skinOf('raio') ? skinOf('raio').col : s.evo ? '#cfe0ff' : D.col, hit: new Set() });
       }
     } else if (id === 'lanca' && s.t <= 0) {
-      s.t = D.cd[L] * P.cdMul; SFX.play(id);
+      s.t = D.cd[L] * cdEff(); SFX.play(id);
       const n = D.n[L], base = Math.atan2(P.fy, P.fx);
       for (let i = 0; i < n; i++) {
         const a = base + (i - (n - 1) / 2) * 0.22;
-        shots.push({ k: 'lanca', x: P.x, y: P.y - 10, vx: Math.cos(a) * 440, vy: Math.sin(a) * 440, r: 9 * P.area, dmg: D.dmg[L], pierce: 999, life: 1.8, col: skinOf('lanca') ? skinOf('lanca').col : s.evo ? '#ffe2a0' : D.col, hit: new Set() });
+        shots.push({ k: 'lanca', x: P.x, y: P.y - 10, vx: Math.cos(a) * 440, vy: Math.sin(a) * 440, r: 9 * PA(), dmg: D.dmg[L], pierce: 999, life: 1.8, col: skinOf('lanca') ? skinOf('lanca').col : s.evo ? '#ffe2a0' : D.col, hit: new Set() });
       }
     } else if (id === 'orbe') {
       s.a = (s.a || 0) + D.spd[L] * dt;
-      const n = D.n[L], R = D.rad[L] * P.area, rr = (s.evo ? 15 : 11) * P.area;
+      const n = D.n[L], R = D.rad[L] * PA(), rr = (s.evo ? 15 : 11) * PA();
       s.pos = [];
       for (let i = 0; i < n; i++) {
         const a = s.a + i / n * TAU, ox = P.x + Math.cos(a) * R, oy = P.y - 8 + Math.sin(a) * R * 0.85;
@@ -2543,68 +2550,68 @@ function updateSkills(dt) {
         const tg = nearestN(P.x, P.y, 1, 520)[0];
         if (tg && s.pos.length) {
           s.arc = 1.2; const RD = SK.raio, Lr = P.skills.raio ? (P.skills.raio.evo ? 5 : P.skills.raio.lvl - 1) : 0;
-          for (const [ox, oy] of s.pos) { const a = Math.atan2(tg.y - oy, tg.x - ox); shots.push({ src: 'orbe', k: 'raio', x: ox, y: oy, vx: Math.cos(a) * 540, vy: Math.sin(a) * 540, r: 6 * P.area, dmg: RD.dmg[Lr], pierce: 0, life: 1.1, col: '#c8a8ff', hit: new Set() }); }
+          for (const [ox, oy] of s.pos) { const a = Math.atan2(tg.y - oy, tg.x - ox); shots.push({ src: 'orbe', k: 'raio', x: ox, y: oy, vx: Math.cos(a) * 540, vy: Math.sin(a) * 540, r: 6 * PA(), dmg: RD.dmg[Lr], pierce: 0, life: 1.1, col: '#c8a8ff', hit: new Set() }); }
         }
       }
     } else if (id === 'aura') {
-      if (Math.random() < 0.5) { const a = rand(0, TAU), r = rand(0, D.rad[L] * P.area * (P.syn.toxic ? 1.25 : 1)); parts.push({ x: P.x + Math.cos(a) * r, y: P.y + Math.sin(a) * r * .8, vx: 0, vy: -40, life: .6, max: .6, col: '#ff7a2a', size: 3, grav: 0, glow: true }); }
+      if (Math.random() < 0.5) { const a = rand(0, TAU), r = rand(0, D.rad[L] * PA() * (P.syn.toxic ? 1.25 : 1)); parts.push({ x: P.x + Math.cos(a) * r, y: P.y + Math.sin(a) * r * .8, vx: 0, vy: -40, life: .6, max: .6, col: '#ff7a2a', size: 3, grav: 0, glow: true }); }
       if (s.t <= 0) {
         s.t = 0.5; SFX.play('aura');
-        near(P.x, P.y, D.rad[L] * P.area * (P.syn.toxic ? 1.25 : 1), e => { hurt(e, D.dmg[L]); if (s.evo) P.hp = Math.min(P.maxHp, P.hp + 1); });
+        near(P.x, P.y, D.rad[L] * PA() * (P.syn.toxic ? 1.25 : 1), e => { hurt(e, D.dmg[L]); if (s.evo) P.hp = Math.min(P.maxHp, P.hp + 1); });
       }
     } else if (id === 'relampago' && s.t <= 0) {
       const first = randomEnemyNear(480);
       if (!first) { s.t = 0.2; continue; }
-      s.t = D.cd[L] * P.cdMul; SFX.play(id);
+      s.t = D.cd[L] * cdEff(); SFX.play(id);
       const hit = new Set([first]), pts = [[P.x, P.y - 20], [first.x, first.y - first.r]];
       const LD = q => D.dmg[L] * (P.syn.conduct && q.slow > 0 ? 1.6 : 1), chill = q => { if (P.syn.conduct) q.slow = Math.max(q.slow, 1.5); };
       let cur = first; hurt(first, LD(first)); chill(first);
       for (let j = 1; j < D.n[L]; j++) {
-        let best = null, bd = 170 * 170 * P.area * P.area;
+        let best = null, bd = 170 * 170 * PA() * PA();
         for (const e of enemies) { if (e.dead || hit.has(e)) continue; const d = (e.x - cur.x) ** 2 + (e.y - cur.y) ** 2; if (d < bd) { bd = d; best = e; } }
         if (!best) break;
         hit.add(best); pts.push([best.x, best.y - best.r]); hurt(best, LD(best)); chill(best); cur = best;
       }
       fx.push({ t: 'bolt', pts, life: 0.22, max: 0.22 });
     } else if (id === 'meteoro' && s.t <= 0) {
-      s.t = D.cd[L] * P.cdMul; SFX.play(id);
+      s.t = D.cd[L] * cdEff(); SFX.play(id);
       for (let i = 0; i < D.n[L]; i++) {
         const e = randomEnemyNear(520);
         let x = e ? e.x + rand(-20, 20) : P.x + rand(-300, 300), y = e ? e.y + rand(-20, 20) : P.y + rand(-300, 300);
         if (P.syn.collapse) { const w = zones.find(z => z.k === 'well'); if (w) { x = w.x + rand(-55, 55); y = w.y + rand(-55, 55); } }
-        meteors.push({ x, y, t: 0.7 + i * 0.12, max: 0.7 + i * 0.12, r: D.rad[L] * P.area, dmg: D.dmg[L] });
+        meteors.push({ x, y, t: 0.7 + i * 0.12, max: 0.7 + i * 0.12, r: D.rad[L] * PA(), dmg: D.dmg[L] });
       }
     } else if (id === 'machado' && s.t <= 0) {
-      s.t = D.cd[L] * P.cdMul; SFX.play(id);
+      s.t = D.cd[L] * cdEff(); SFX.play(id);
       const tg = nearestN(P.x, P.y, 1, 520)[0], n = D.n[L];
       const base = tg ? Math.atan2(tg.y - P.y, tg.x - P.x) : Math.atan2(P.fy, P.fx);
-      for (let i = 0; i < n; i++) { const a = base + i / n * TAU; shots.push({ k: 'machado', x: P.x, y: P.y - 12, vx: Math.cos(a) * 390, vy: Math.sin(a) * 390, r: (s.evo ? 20 : 14) * P.area, dmg: D.dmg[L], pierce: 999, life: 3.2, out: 0.7, rot: 0, col: D.col, hit: new Set() }); }
+      for (let i = 0; i < n; i++) { const a = base + i / n * TAU; shots.push({ k: 'machado', x: P.x, y: P.y - 12, vx: Math.cos(a) * 390, vy: Math.sin(a) * 390, r: (s.evo ? 20 : 14) * PA(), dmg: D.dmg[L], pierce: 999, life: 3.2, out: 0.7, rot: 0, col: D.col, hit: new Set() }); }
     } else if (id === 'flechas' && s.t <= 0) {
       const tg = nearestN(P.x, P.y, 1, 600)[0];
       if (!tg) { s.t = 0.15; continue; }
-      s.t = D.cd[L] * P.cdMul; SFX.play(id);
+      s.t = D.cd[L] * cdEff(); SFX.play(id);
       const n = D.n[L], base = Math.atan2(tg.y - P.y, tg.x - P.x);
-      for (let i = 0; i < n; i++) { const a = base + (i - (n - 1) / 2) * 0.11; shots.push({ k: 'flecha', x: P.x, y: P.y - 14, vx: Math.cos(a) * 580, vy: Math.sin(a) * 580, r: 5 * P.area, dmg: D.dmg[L], pierce: D.pierce[L], life: 1.0, col: s.evo ? '#fff3a0' : D.col, hit: new Set() }); }
+      for (let i = 0; i < n; i++) { const a = base + (i - (n - 1) / 2) * 0.11; shots.push({ k: 'flecha', x: P.x, y: P.y - 14, vx: Math.cos(a) * 580, vy: Math.sin(a) * 580, r: 5 * PA(), dmg: D.dmg[L], pierce: D.pierce[L], life: 1.0, col: s.evo ? '#fff3a0' : D.col, hit: new Set() }); }
     } else if (id === 'veneno' && s.t <= 0) {
-      s.t = D.cd[L] * P.cdMul; SFX.play(id);
+      s.t = D.cd[L] * cdEff(); SFX.play(id);
       if (clouds.length > 40) clouds.shift();
-      clouds.push({ x: P.x + rand(-10, 10), y: P.y + rand(-10, 10), r: D.rad[L] * P.area, t: D.dur[L], max: D.dur[L], dmg: D.dmg[L] * (P.syn.toxic ? 1.6 : 1), tick: 0, evo: s.evo });
+      clouds.push({ x: P.x + rand(-10, 10), y: P.y + rand(-10, 10), r: D.rad[L] * PA(), t: D.dur[L], max: D.dur[L], dmg: D.dmg[L] * (P.syn.toxic ? 1.6 : 1), tick: 0, evo: s.evo });
     } else if (id === 'espiritos' && s.t <= 0) {
       const n = D.n[L], tg = nearestN(P.x, P.y, n, 650);
       if (!tg.length) { s.t = 0.2; continue; }
-      s.t = D.cd[L] * P.cdMul; SFX.play(id);
-      for (let i = 0; i < n; i++) { const a = rand(0, TAU); shots.push({ k: 'espirito', x: P.x, y: P.y - 20, vx: Math.cos(a) * 200, vy: Math.sin(a) * 200, r: 8 * P.area, dmg: D.dmg[L], pierce: 0, life: 4, col: D.col, hit: new Set(), tgt: tg[i % tg.length] }); }
+      s.t = D.cd[L] * cdEff(); SFX.play(id);
+      for (let i = 0; i < n; i++) { const a = rand(0, TAU); shots.push({ k: 'espirito', x: P.x, y: P.y - 20, vx: Math.cos(a) * 200, vy: Math.sin(a) * 200, r: 8 * PA(), dmg: D.dmg[L], pierce: 0, life: 4, col: D.col, hit: new Set(), tgt: tg[i % tg.length] }); }
     } else if (id === 'escudo') {
-      if (P.shield > 0) s.t = D.cd[L] * P.cdMul;
-      else if (s.t <= 0) { P.shield = P.shieldMax = Math.round(D.amt[L] * MAPC.dmg); s.t = D.cd[L] * P.cdMul; SFX.play(id); spark(P.x, P.y - 14, '#e8e0c8', 14, 120, .5, 3, 0); }
+      if (P.shield > 0) s.t = D.cd[L] * cdEff();
+      else if (s.t <= 0) { P.shield = P.shieldMax = Math.round(D.amt[L] * MAPC.dmg); s.t = D.cd[L] * cdEff(); SFX.play(id); spark(P.x, P.y - 14, '#e8e0c8', 14, 120, .5, 3, 0); }
       s.a = (s.a || 0) + dt * 3;
     } else if (id === 'martelo' && s.t <= 0) {
-      s.t = D.cd[L] * P.cdMul; SFX.play(id);
+      s.t = D.cd[L] * cdEff(); SFX.play(id);
       const n = D.n[L], a0 = rand(0, TAU);
-      for (let i = 0; i < n; i++) shots.push({ k: 'martelo', x: P.x, y: P.y, ox: P.x, oy: P.y - 10, a0: a0 + i / n * TAU, tt: 0, vx: 0, vy: 0, r: (s.evo ? 16 : 12) * P.area, dmg: D.dmg[L], pierce: 999, life: 2.3, col: D.col, hit: new Set(), wide: s.evo ? 1.4 : 1 });
+      for (let i = 0; i < n; i++) shots.push({ k: 'martelo', x: P.x, y: P.y, ox: P.x, oy: P.y - 10, a0: a0 + i / n * TAU, tt: 0, vx: 0, vy: 0, r: (s.evo ? 16 : 12) * PA(), dmg: D.dmg[L], pierce: 999, life: 2.3, col: D.col, hit: new Set(), wide: s.evo ? 1.4 : 1 });
     } else if (id === 'gelo' && s.t <= 0) {
-      s.t = D.cd[L] * P.cdMul; SFX.play(id);
-      const R = D.rad[L] * P.area;
+      s.t = D.cd[L] * cdEff(); SFX.play(id);
+      const R = D.rad[L] * PA();
       fx.push({ t: 'ring', x: P.x, y: P.y, r: R, col: D.col, life: 0.45, max: 0.45 });
       for (let i = 0; i < 24; i++) { const a = i / 24 * TAU; parts.push({ x: P.x, y: P.y, vx: Math.cos(a) * R * 2, vy: Math.sin(a) * R * 1.6, life: .45, max: .45, col: '#cff4ff', size: 3, grav: 0, glow: true }); }
       near(P.x, P.y, R, e => { e.slow = D.slow[L]; hurt(e, D.dmg[L]); });
@@ -2619,10 +2626,10 @@ function pickEnemies(n, range) {
   return out;
 }
 function newSkill(id, s, D, L, dt) {
-  const cdv = () => D.cd[L] * P.cdMul;
+  const cdv = () => D.cd[L] * cdEff();
   if (id === 'dreno') {
     s.d = (s.d || 0) - dt; if (s.d > 0) return;
-    const tg = nearestN(P.x, P.y, D.n[L], D.rng[L] * P.area);
+    const tg = nearestN(P.x, P.y, D.n[L], D.rng[L] * PA());
     if (!tg.length) { s.d = 0.1; return; }
     s.d = D.tick; let heal = D.heal[L] * (P.healMul || 1) * (P.syn.bloodpact ? 2.5 : 1);
     for (const e of tg) {
@@ -2641,14 +2648,14 @@ function newSkill(id, s, D, L, dt) {
       const tg = pickEnemies(D.n[L], 560);
       if (!tg.length) { s.t = 0.15; return; }
       s.t = cdv();
-      for (const e of tg) zaps.push({ k: 'bolt', x: e.x, y: e.y, t: 0.4, max: 0.4, r: 50 * P.area, dmg: D.dmg[L] });
+      for (const e of tg) zaps.push({ k: 'bolt', x: e.x, y: e.y, t: 0.4, max: 0.4, r: 50 * PA(), dmg: D.dmg[L] });
       break; }
     case 'muralha': {
       s.t = cdv(); SFX.play('aura');
       const a = nx ? Math.atan2(nx.y - P.y, nx.x - P.x) : Math.atan2(P.fy, P.fx), ux = Math.cos(a), uy = Math.sin(a), n = D.n[L];
       for (let i = 0; i < n; i++) {
-        const off = (i - (n - 1) / 2) * 52 * P.area;
-        zones.push({ k: 'fire', x: P.x + ux * 120 - uy * off, y: P.y + uy * 120 + ux * off, r: 50 * P.area, t: D.dur[L], max: D.dur[L], dmg: D.dmg[L], tick: 0, tt: 0.4 });
+        const off = (i - (n - 1) / 2) * 52 * PA();
+        zones.push({ k: 'fire', x: P.x + ux * 120 - uy * off, y: P.y + uy * 120 + ux * off, r: 50 * PA(), t: D.dur[L], max: D.dur[L], dmg: D.dmg[L], tick: 0, tt: 0.4 });
       }
       break; }
     case 'chakram': {
@@ -2656,24 +2663,24 @@ function newSkill(id, s, D, L, dt) {
       const tg = nearestN(P.x, P.y, D.n[L], 600);
       for (let i = 0; i < D.n[L]; i++) {
         const e = tg[i % Math.max(1, tg.length)], a = (e ? Math.atan2(e.y - P.y, e.x - P.x) : Math.atan2(P.fy, P.fx)) + (i >= tg.length && tg.length ? (i - tg.length + 1) * 0.5 : i && !tg.length ? i * 0.7 : 0);
-        shots.push({ k: 'chakram', x: P.x, y: P.y - 12, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, r: 13 * P.area, dmg: D.dmg[L], pierce: 999, life: 2.4, bn: D.bn[L], col: D.col, hit: new Set(), rot: 0 });
+        shots.push({ k: 'chakram', x: P.x, y: P.y - 12, vx: Math.cos(a) * 520, vy: Math.sin(a) * 520, r: 13 * PA(), dmg: D.dmg[L], pierce: 999, life: 2.4, bn: D.bn[L], col: D.col, hit: new Set(), rot: 0 });
       }
       break; }
     case 'espinhos': {
       if (!nx) { s.t = 0.15; return; }
       s.t = cdv(); const a = Math.atan2(nx.y - P.y, nx.x - P.x);
-      for (let i = 1; i <= D.len[L]; i++) zaps.push({ k: 'spike', x: P.x + Math.cos(a) * i * 52, y: P.y + Math.sin(a) * i * 52, t: 0.2 + i * 0.07, max: 0.2 + i * 0.07, r: 40 * P.area, dmg: D.dmg[L] });
+      for (let i = 1; i <= D.len[L]; i++) zaps.push({ k: 'spike', x: P.x + Math.cos(a) * i * 52, y: P.y + Math.sin(a) * i * 52, t: 0.2 + i * 0.07, max: 0.2 + i * 0.07, r: 40 * PA(), dmg: D.dmg[L] });
       break; }
     case 'fonte': {
       s.t = cdv(); SFX.play('potion');
-      zones.push({ k: 'heal', x: P.x, y: P.y, r: D.rad[L] * P.area, t: D.dur[L], max: D.dur[L], heal: D.heal[L] * (1 + MAPI * 0.6), dmg: P.syn.sanct ? Math.round(6 + D.heal[L] * 4) : 0, tick: 0, tt: 0.5 });
+      zones.push({ k: 'heal', x: P.x, y: P.y, r: D.rad[L] * PA(), t: D.dur[L], max: D.dur[L], heal: D.heal[L] * (1 + MAPI * 0.6), dmg: P.syn.sanct ? Math.round(6 + D.heal[L] * 4) : 0, tick: 0, tt: 0.5 });
       break; }
     case 'minas': {
       s.t = cdv(); SFX.play('step_' + MAPC.id);
-      for (let i = 0; i < D.n[L]; i++) { if (mines.length > 14) mines.shift(); mines.push({ x: P.x + rand(-45, 45), y: P.y + rand(-30, 30), r: 38 * P.area, rad: D.rad[L] * P.area, dmg: D.dmg[L], arm: 0.6, life: 18 }); }
+      for (let i = 0; i < D.n[L]; i++) { if (mines.length > 14) mines.shift(); mines.push({ x: P.x + rand(-45, 45), y: P.y + rand(-30, 30), r: 38 * PA(), rad: D.rad[L] * PA(), dmg: D.dmg[L], arm: 0.6, life: 18 }); }
       break; }
     case 'golpe': {
-      const rng = D.rng[L] * P.area * (P.syn.whirl ? 1.2 : 1);
+      const rng = D.rng[L] * PA() * (P.syn.whirl ? 1.2 : 1);
       const tg = nearestN(P.x, P.y, 1, rng + 30)[0];
       if (!tg) { s.t = 0.1; return; }
       s.t = cdv(); SFX.play('machado');
@@ -2688,19 +2695,19 @@ function newSkill(id, s, D, L, dt) {
       const e = randomEnemyNear(480);
       if (!e) { s.t = 0.2; return; }
       s.t = cdv(); SFX.play('espiritos');
-      zones.push({ k: 'well', x: e.x, y: e.y, r: D.r[L] * P.area, t: D.dur[L], max: D.dur[L], dmg: D.dmg[L], pull: D.pull[L], tick: 0, tt: 0.3 });
+      zones.push({ k: 'well', x: e.x, y: e.y, r: D.r[L] * PA(), t: D.dur[L], max: D.dur[L], dmg: D.dmg[L], pull: D.pull[L], tick: 0, tt: 0.3 });
       break; }
     case 'nevasca': {
       s.t = cdv(); SFX.play('gelo');
       for (let i = 0; i < D.n[L]; i++) {
         const e = randomEnemyNear(420), a = rand(0, TAU), r = rand(40, 240);
-        zones.push({ k: 'ice', x: e ? e.x + rand(-30, 30) : P.x + Math.cos(a) * r, y: e ? e.y + rand(-30, 30) : P.y + Math.sin(a) * r, r: D.r[L] * P.area, t: D.dur[L], max: D.dur[L], dmg: D.dmg[L], slow: 1.2, tick: 0, tt: 0.4, lt: 0.5 });
+        zones.push({ k: 'ice', x: e ? e.x + rand(-30, 30) : P.x + Math.cos(a) * r, y: e ? e.y + rand(-30, 30) : P.y + Math.sin(a) * r, r: D.r[L] * PA(), t: D.dur[L], max: D.dur[L], dmg: D.dmg[L], slow: 1.2, tick: 0, tt: 0.4, lt: 0.5 });
       }
       break; }
     case 'tornado': {
       s.t = cdv(); SFX.play('espiritos');
       const base = nx ? Math.atan2(nx.y - P.y, nx.x - P.x) : Math.atan2(P.fy, P.fx), n = D.n[L];
-      for (let i = 0; i < n; i++) { const a = base + (i - (n - 1) / 2) * 0.5; shots.push({ k: 'tornado', x: P.x, y: P.y - 8, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, r: 26 * P.area, dmg: D.dmg[L], pierce: 999, life: 4.2, col: D.col, hit: new Set(), hc: 0.3, fz: 0, rot: 0, fdmg: SK.muralha.dmg[P.skills.muralha ? (P.skills.muralha.evo ? 5 : P.skills.muralha.lvl - 1) : 0] }); }
+      for (let i = 0; i < n; i++) { const a = base + (i - (n - 1) / 2) * 0.5; shots.push({ k: 'tornado', x: P.x, y: P.y - 8, vx: Math.cos(a) * 150, vy: Math.sin(a) * 150, r: 26 * PA(), dmg: D.dmg[L], pierce: 999, life: 4.2, col: D.col, hit: new Set(), hc: 0.3, fz: 0, rot: 0, fdmg: SK.muralha.dmg[P.skills.muralha ? (P.skills.muralha.evo ? 5 : P.skills.muralha.lvl - 1) : 0] }); }
       break; }
   }
 }
@@ -2820,7 +2827,7 @@ function update(dt) {
   if (P.moving) { const l = Math.hypot(mv.x, mv.y); P.fx = mv.x / l; P.fy = mv.y / l; P.walk += dt * 9 * slowMul; }
   if (P.moving) { P.stepD = (P.stepD || 0) + dt * 9 * slowMul; if (P.stepD > 3.1) { P.stepD = 0; SFX.play('step_' + MAPC.id); } } else P.stepD = 2.4;
   P.inv -= dt; P.hurt -= dt; P.slowT -= dt;
-  if (P.regen) P.hp = Math.min(P.maxHp, P.hp + P.regen * dt);
+  if (P.regen > 0) P.hp = Math.min(P.maxHp, P.hp + P.regen * dt);
 
   // anel de fogo do chefe final
   if (fireRing) {
@@ -2916,7 +2923,7 @@ function update(dt) {
   // projéteis do herói
   for (const s of shots) {
     if (s.k === 'martelo') {
-      s.tt += dt; const r = (26 + 125 * s.tt) * P.area * s.wide, a = s.a0 + 3.4 * s.tt;
+      s.tt += dt; const r = (26 + 125 * s.tt) * PA() * s.wide, a = s.a0 + 3.4 * s.tt;
       s.x = s.ox + Math.cos(a) * r; s.y = s.oy + Math.sin(a) * r * 0.85;
     } else {
       if (s.k === 'machado') {
@@ -2931,7 +2938,7 @@ function update(dt) {
       } else if (s.k === 'tornado') {
         s.rot += dt * 10; s.hc -= dt; if (s.hc <= 0) { s.hc = 0.35; s.hit = new Set(); }
         near(s.x, s.y, s.r * 1.8, e => { if (e.boss) return; const dx = e.x - s.x, dy = e.y - s.y, d = Math.hypot(dx, dy) || 1; e.x += dx / d * 260 * dt; e.y += dy / d * 260 * dt; });
-        if (P.syn.firenado) { s.fz -= dt; if (s.fz <= 0) { s.fz = 0.4; zones.push({ src: 'tornado', k: 'fire', x: s.x, y: s.y + 8, r: 46 * P.area, t: 2.2, max: 2.2, dmg: s.fdmg, tick: 0, tt: 0.4 }); } }
+        if (P.syn.firenado) { s.fz -= dt; if (s.fz <= 0) { s.fz = 0.4; zones.push({ src: 'tornado', k: 'fire', x: s.x, y: s.y + 8, r: 46 * PA(), t: 2.2, max: 2.2, dmg: s.fdmg, tick: 0, tt: 0.4 }); } }
       } else if (s.k === 'espirito') {
         if (!s.tgt || s.tgt.dead) { let best = null, bd = 650 * 650; for (const e of enemies) { if (e.dead) continue; const d = (e.x - s.x) ** 2 + (e.y - s.y) ** 2; if (d < bd) { bd = d; best = e; } } s.tgt = best; }
         if (s.tgt) { const dx = s.tgt.x - s.x, dy = s.tgt.y - 10 - s.y, d = Math.hypot(dx, dy) || 1; s.vx += dx / d * 1400 * dt; s.vy += dy / d * 1400 * dt; const sp = Math.hypot(s.vx, s.vy); if (sp > 330) { s.vx *= 330 / sp; s.vy *= 330 / sp; } }
@@ -3002,7 +3009,7 @@ function update(dt) {
     if (z.k === 'heal' && (P.x - z.x) ** 2 + (P.y - z.y) ** 2 < z.r * z.r) P.hp = Math.min(P.maxHp, P.hp + z.heal * dt * (P.healMul || 1));
     if (z.k === 'ice' && P.syn.storm) {
       z.lt -= dt;
-      if (z.lt <= 0) { z.lt = 0.9; const tg = []; near(z.x, z.y, z.r, e => tg.push(e)); if (tg.length) { const e = pick(tg), Lt = P.skills.trovao ? (P.skills.trovao.evo ? 5 : P.skills.trovao.lvl - 1) : 0; zaps.push({ k: 'bolt', x: e.x, y: e.y, t: 0.25, max: 0.25, r: 50 * P.area, dmg: SK.trovao.dmg[Lt] }); } }
+      if (z.lt <= 0) { z.lt = 0.9; const tg = []; near(z.x, z.y, z.r, e => tg.push(e)); if (tg.length) { const e = pick(tg), Lt = P.skills.trovao ? (P.skills.trovao.evo ? 5 : P.skills.trovao.lvl - 1) : 0; zaps.push({ k: 'bolt', x: e.x, y: e.y, t: 0.25, max: 0.25, r: 50 * PA(), dmg: SK.trovao.dmg[Lt] }); } }
     }
     if (z.tick <= 0) {
       z.tick = z.tt || 0.4;
@@ -3033,22 +3040,24 @@ function update(dt) {
       m.life = 0; buildGrid();
       SRC = 'minas'; near(m.x, m.y, m.rad, e => { const d = Math.hypot(e.x - m.x, e.y - m.y) || 1; hurt(e, m.dmg, (e.x - m.x) / d * 240, (e.y - m.y) / d * 240); }); SRC = null;
       fx.push({ t: 'boom', x: m.x, y: m.y, r: m.rad, life: .4, max: .4, c: [255, 230, 150, 230, 140, 40] }); SFX.play('boom'); spark(m.x, m.y, '#e0a040', 14, 220, .5, 3, 150); shake = Math.max(shake, 0.07);
-      if (P.syn.toxmine) { const Lv = P.skills.veneno ? (P.skills.veneno.evo ? 5 : P.skills.veneno.lvl - 1) : 0; if (clouds.length > 40) clouds.shift(); clouds.push({ src: 'minas', x: m.x, y: m.y, r: SK.veneno.rad[Lv] * P.area, t: 3.5, max: 3.5, dmg: SK.veneno.dmg[Lv], tick: 0, evo: false }); }
+      if (P.syn.toxmine) { const Lv = P.skills.veneno ? (P.skills.veneno.evo ? 5 : P.skills.veneno.lvl - 1) : 0; if (clouds.length > 40) clouds.shift(); clouds.push({ src: 'minas', x: m.x, y: m.y, r: SK.veneno.rad[Lv] * PA(), t: 3.5, max: 3.5, dmg: SK.veneno.dmg[Lv], tick: 0, evo: false }); }
     }
   }
   mines = mines.filter(m => m.life > 0);
   // perigos dos chefes (pisão, chuva de fogo)
+  let hazD = 0;   // varias explosoes no mesmo quadro causam UM golpe (o maior); antes cada uma zerava o i-frame e somava
   for (const m of emeteors) {
     if (m.follow && !m.follow.dead) { m.x = m.follow.x; m.y = m.follow.y; }
     m.t -= dt;
     if (m.t <= 0) {
-      if ((P.x - m.x) ** 2 + (P.y - m.y) ** 2 < m.r * m.r) { P.inv = 0; damagePlayer(m.dmg); }
+      if ((P.x - m.x) ** 2 + (P.y - m.y) ** 2 < m.r * m.r) hazD = Math.max(hazD, m.dmg);
       SFX.play(m.k === 'stomp' ? 'stomp' : 'boom');
       fx.push({ t: m.k === 'stomp' ? 'ring' : 'boom', x: m.x, y: m.y, r: m.r, col: '#a89a7a', life: .4, max: .4 });
       spark(m.x, m.y, m.k === 'stomp' ? '#8a7a5a' : '#ff7a2a', 20, 240, .6, 4, 200);
       shake = Math.max(shake, m.k === 'stomp' ? 0.3 : 0.1);
     }
   }
+  if (hazD > 0) { if (time >= (P.hazT || 0)) { P.hazT = time + 0.5; P.inv = 0; } damagePlayer(hazD); }   // ignora o i-frame no maximo 1x a cada 0,5 s
   emeteors = emeteors.filter(m => m.t > 0);
   // sopro de fogo
   if (breath) {
@@ -3582,7 +3591,7 @@ function draw() {
   }
   // aura
   if (P.skills.aura) {
-    const s = P.skills.aura, R = SK.aura.rad[s.evo ? 5 : s.lvl - 1] * P.area * (P.syn.toxic ? 1.25 : 1);
+    const s = P.skills.aura, R = SK.aura.rad[s.evo ? 5 : s.lvl - 1] * PA() * (P.syn.toxic ? 1.25 : 1);
     const g = ctx.createRadialGradient(P.x, P.y, R * 0.2, P.x, P.y, R);
     g.addColorStop(0, 'rgba(255,90,20,0)'); g.addColorStop(0.75, 'rgba(255,90,20,.12)'); g.addColorStop(1, 'rgba(255,140,40,.32)');
     ctx.fillStyle = g; ctx.beginPath(); ctx.ellipse(P.x, P.y, R, R * .8, 0, 0, TAU); ctx.fill();
@@ -3717,7 +3726,7 @@ function draw() {
       lights.push({ x: s.x, y: s.y, r: 90, i: .6 }); continue;
     }
     if (s.k === 'lanca') {
-      const sp = Math.hypot(s.vx, s.vy), ux = s.vx / sp, uy = s.vy / sp, L = 26 * P.area;
+      const sp = Math.hypot(s.vx, s.vy), ux = s.vx / sp, uy = s.vy / sp, L = 26 * PA();
       ctx.strokeStyle = s.col; ctx.shadowColor = s.col; ctx.shadowBlur = 12; ctx.lineWidth = 3.5; ctx.lineCap = 'round';
       ctx.beginPath(); ctx.moveTo(s.x - ux * L, s.y - uy * L); ctx.lineTo(s.x + ux * L * 0.6, s.y + uy * L * 0.6); ctx.stroke();
       ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.moveTo(s.x + ux * L, s.y + uy * L); ctx.lineTo(s.x + ux * L * 0.4 - uy * 6, s.y + uy * L * 0.4 + ux * 6); ctx.lineTo(s.x + ux * L * 0.4 + uy * 6, s.y + uy * L * 0.4 - ux * 6); ctx.fill();
@@ -3742,7 +3751,7 @@ function draw() {
     const ev = P.skills.orbe.evo;
     for (const [ox, oy] of P.skills.orbe.pos) {
       ctx.fillStyle = ev ? '#2a0a40' : '#d9b3ff'; ctx.shadowColor = '#b06bff'; ctx.shadowBlur = 18;
-      ctx.beginPath(); ctx.arc(ox, oy, (ev ? 15 : 10) * P.area, 0, TAU); ctx.fill();
+      ctx.beginPath(); ctx.arc(ox, oy, (ev ? 15 : 10) * PA(), 0, TAU); ctx.fill();
       if (ev) { ctx.strokeStyle = '#d9b3ff'; ctx.lineWidth = 2; ctx.stroke(); }
       lights.push({ x: ox, y: oy, r: 70, i: .5 });
     }
@@ -3753,8 +3762,8 @@ function draw() {
     const k = 1 - m.t / m.max, fy = m.y - (1 - k) * 520, fx2 = m.x + (1 - k) * 140;
     const sk = skinOf('meteoro');
     if (!fxMeteor(fx2, fy, sk)) { ctx.fillStyle = sk ? sk.core : '#ffd080'; ctx.shadowColor = sk ? sk.glow : '#ff5a1a'; ctx.shadowBlur = 24;
-    ctx.beginPath(); ctx.arc(fx2, fy, 11 * P.area, 0, TAU); ctx.fill(); ctx.shadowBlur = 0; }
-    if (sk && sk.id === 'met_void') { ctx.strokeStyle = sk.glow; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx2, fy, 17 * P.area, time * 6, time * 6 + 4); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(fx2, fy, 11 * PA(), 0, TAU); ctx.fill(); ctx.shadowBlur = 0; }
+    if (sk && sk.id === 'met_void') { ctx.strokeStyle = sk.glow; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(fx2, fy, 17 * PA(), time * 6, time * 6 + 4); ctx.stroke(); }
     parts.push({ x: fx2, y: fy, vx: rand(10, 40), vy: rand(-60, -20), life: .4, max: .4, col: sk ? sk.trail : '#ff7a2a', size: 5, grav: 0, glow: true });
     lights.push({ x: fx2, y: fy, r: 120, i: .7 });
   }
@@ -4237,11 +4246,12 @@ function dropItem(x, y, rar, type, unique) {
   if (it.rar === 'unique') showBanner(it.name.toUpperCase(), RAR.unique.c);
   SFX.play(it.rar === 'unique' ? 'dropUnique' : it.rar === 'rare' || it.rar === 'relic' ? 'dropRare' : 'drop');
 }
+const PA = () => Math.max(0.3, P.area), cdEff = () => Math.max(0.4, P.cdMul);   // pisos: area>=0.3 (area negativa travava o jogo), recarga no minimo 40%
 function applyMods(m, sg) {
   for (const k in m) {
     const v = m[k] * sg, f = 1 + m[k] / 100;
     if (k === 'dmg') P.dmgMul += v / 100;
-    else if (k === 'vida') { P.maxHp += v; if (sg > 0) P.hp += v; P.hp = Math.max(1, Math.min(P.hp, P.maxHp)); }
+    else if (k === 'vida') { const fr = P.hp / Math.max(1, P.maxHp); P.maxHp = Math.max(1, P.maxHp + v); P.hp = Math.max(1, Math.min(P.maxHp, fr * P.maxHp)); }   // mantem a fracao de vida: trocar item nao cura
     else if (k === 'regen') P.regen += v;
     else if (k === 'arm') P.armor += v;
     else if (k === 'vel') P.speed *= sg > 0 ? f : 1 / f;
@@ -4565,7 +4575,7 @@ function gameOver(win) {
   $('stats').innerHTML = `<span>Time</span><b>${fmtTime(realT)}</b><span>Level</span><b>${P.lvl}</b><span>Kills</span><b>${kills}</b><span>Wave</span><b>${wave}</b>${DNG ? `<span>Danger</span><b>${DNG} · ${DANGER[DNG].name}</b>` : ''}<span>Best</span><b>${fmtTime(b.t)}${b.win ? ' (victory)' : ''}${isBest ? ' ★' : ''}</b>`;
   $('dmOver').innerHTML = meterHTML(false);
   const sT = Math.floor(realT / 10), sK = Math.floor(kills / 25), sL = P.lvl * 2, sB = bossKills * 25, sW = win ? 100 : 0;
-  const raw = sT + sK + sL + sB + sW, mult = MAPC.souls * DG.souls * TUNE.souls * 0.2 * (1 + ml('ganancia') * 0.08) * (1 + (P.soulMul || 0) / 100);
+  const raw = sT + sK + sL + sB + sW, mult = MAPC.souls * DG.souls * TUNE.souls * 0.2 * (1 + ml('ganancia') * 0.08) * (1 + Math.min(100, P.soulMul || 0) / 100);
   const souls = Math.round(raw * mult);
   chalCheck();
   let unlockMsg = runChal.length ? 'Challenge complete — skin unlocked: ' + runChal.join(', ') : '';
@@ -4774,6 +4784,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v45', 'Dec 2, 2026', 'Corner spawns, Hell Spawn blasts and stat caps', ['Monsters no longer spawn on top of you when you stand in a map corner.', 'Several Hell Spawn explosions in the same instant now hit once instead of stacking into a one-shot.', 'Item bonuses now have caps: cooldown reduction max 60%, crit 75%, evasion 60%, souls +100%, skill area min 30%.', 'Swapping life items no longer heals you, and a bad frame can no longer freeze the game.']],
   ['v44', 'Dec 2, 2026', 'Threat arrows and view distance', ['Arrows on the screen edge show where a horde is coming from (the number is how many), plus blue arrows for champions and a red BOSS arrow. Turn them off in Options.', 'New View distance option (Near / Normal / Far / Wider) in Options, for seeing more of the map at the cost of smaller sprites.', 'Monsters stuck on buildings are now only relocated while off-screen.']],
   ['v43', 'Dec 2, 2026', 'Phone level-up screen and menu hero', ['On phones, the level-up screen is now compact so all 4 cards fit without scrolling (2 columns when the phone is held sideways). Reroll and Banish sit side by side.', 'The hero on the title screen is now the Paladin, walking with animated legs. Cyclone description fixed: it pushes enemies back.']],
   ['v42', 'Dec 2, 2026', 'Menu background loops', ['The menu background now fades out at the end of the map and starts again from the beginning with a new set of monsters.', 'The background is now a real mini-gameplay: its monsters and hero are the game\'s own, so any sprite change in the game shows up on the title screen too.']],
@@ -5194,8 +5205,10 @@ let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
   if (hitStop > 0 && state === 'play') { hitStop -= dt; draw(); drawMinimap(); drawThreats(); requestAnimationFrame(loop); return; }
+  try {
   if (state === 'play') {
     update(dt);
+    if (P.hp <= 0 && state === 'play') tryDie();
     hudT -= dt; if (hudT <= 0 && state === 'play') { hudT = 0.1; updateHUD(); }
   } else if (state === 'menu') { time += dt; P.x += dt * 60; P.moving = true; P.fx = 1; P.fy = 0; P.walk += dt * 9; P.ghosts = []; P.inv = 0; P.hurt = 0; }
   MB.tick(dt);
@@ -5203,6 +5216,7 @@ function loop(now) {
   MB.render();
   drawMinimap();
   drawThreats();
+  } catch (err) { try { console.error('loop error', err); ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } catch (e2) {} }   // um erro num quadro nunca congela o jogo
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
