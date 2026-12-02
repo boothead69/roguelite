@@ -654,6 +654,8 @@ const cv = $('c'), ctx = cv.getContext('2d');
 const LC = document.createElement('canvas'), lctx = LC.getContext('2d');
 const LR = 0.5;
 let W = 0, H = 0, DPR = 1, SCALE = 1, RESOPT = 'auto';
+let ZOOMK = 'normal';
+const ZOOMS = { near: 1.15, normal: 1, far: 0.82, wider: 0.68 };   // distancia de visao (opcao)
 let hudH = 0;   // altura do painel inferior (para a camera compensar)
 function resize() {
   { const d0 = window.devicePixelRatio || 1, touch = ('ontouchstart' in window) || navigator.maxTouchPoints > 0;   // resolucao: Auto limita telas de toque a 1,25x
@@ -661,7 +663,7 @@ function resize() {
   W = innerWidth; H = innerHeight;
   cv.width = Math.round(W * DPR); cv.height = Math.round(H * DPR);
   LC.width = Math.ceil(W * LR); LC.height = Math.ceil(H * LR);
-  SCALE = clamp(Math.min(W, H) / 600, 0.72, 1.35); hudH = 0;
+  SCALE = clamp(Math.min(W, H) / 600, 0.72, 1.35) * (ZOOMS[ZOOMK] || 1); hudH = 0;
 }
 addEventListener('resize', resize); resize();
 
@@ -1887,8 +1889,8 @@ function setSoul(i) {
 }
 const soulIco = i => `<i class="soulico" style="filter:hue-rotate(${SOULS[i].hue}deg) saturate(1.2) drop-shadow(0 0 5px hsl(${(190 + SOULS[i].hue + 360) % 360},90%,60%))"></i>`;
 // ---------- opções de legibilidade e níveis de perigo ----------
-const OPT = Object.assign({ shake: 1, nums: 'crit', stop: 1, fx: 1, res: 'auto', auto: 0, tips: 1 }, store.get('horda_opt', {}) || {});
-RESOPT = String(OPT.res || 'auto'); resize();
+const OPT = Object.assign({ shake: 1, nums: 'crit', stop: 1, fx: 1, res: 'auto', auto: 0, tips: 1, zoom: 'normal', arrows: 1 }, store.get('horda_opt', {}) || {});
+RESOPT = String(OPT.res || 'auto'); ZOOMK = OPT.zoom || 'normal'; resize();
 // ---------- painel de ajuste manual (T) ----------
 const TUNE_DEF = [
   ['xp', 'XP gained', 1], ['drop', 'Item drop rate', 1], ['dropCd', 'Item drop cooldown (s)', 5], ['rarity', 'Item quality (rare/unique)', 1],
@@ -1994,6 +1996,8 @@ function initOptions() {
       <label><span>Hit-stop</span><input type="checkbox" data-k="stop"><b data-o="stop"></b></label>
       <label><span>Effects</span><select data-k="fx"><option value="1">Full</option><option value="0">Reduced (faster)</option></select><b></b></label>
       <label><span>Resolution</span><select data-k="res"><option value="auto">Auto</option><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select><b></b></label>
+      <label><span>View distance</span><select data-k="zoom"><option value="near">Near</option><option value="normal">Normal</option><option value="far">Far</option><option value="wider">Wider</option></select><b></b></label>
+      <label><span>Threat arrows</span><select data-k="arrows"><option value="1">On</option><option value="0">Off</option></select><b></b></label>
       <label><span>Auto-equip upgrades</span><select data-k="auto"><option value="0">Off</option><option value="1">Clear upgrades only</option></select><b></b></label>
       <label><span>Tips</span><select data-k="tips"><option value="1">On</option><option value="0">Off</option></select><b></b></label>
       <label><span>Tuning panel (T)</span><button type="button" data-tune style="font:inherit;padding:2px 10px;background:#1a130b;border:1px solid #5a4528;color:#e8d8b0;cursor:pointer">Open</button><b></b></label>`;
@@ -2004,13 +2008,14 @@ function initOptions() {
   const sync = () => panels.forEach(pn => {
     const tl = pn.querySelector('[data-tune]'); if (tl) tl.closest('label').style.display = isDev() ? '' : 'none';
     pn.querySelector('[data-k=shake]').value = Math.round(OPT.shake * 100); pn.querySelector('[data-o=shake]').textContent = Math.round(OPT.shake * 100) + '%';
-    pn.querySelector('[data-k=nums]').value = OPT.nums; pn.querySelector('[data-k=fx]').value = String(OPT.fx); pn.querySelector('[data-k=res]').value = String(OPT.res); pn.querySelector('[data-k=auto]').value = String(OPT.auto || 0); pn.querySelector('[data-k=tips]').value = String(OPT.tips === 0 ? 0 : 1);
+    pn.querySelector('[data-k=nums]').value = OPT.nums; pn.querySelector('[data-k=fx]').value = String(OPT.fx); pn.querySelector('[data-k=res]').value = String(OPT.res); pn.querySelector('[data-k=auto]').value = String(OPT.auto || 0); pn.querySelector('[data-k=zoom]').value = OPT.zoom || 'normal'; pn.querySelector('[data-k=arrows]').value = String(OPT.arrows == null ? 1 : OPT.arrows); pn.querySelector('[data-k=tips]').value = String(OPT.tips === 0 ? 0 : 1);
     pn.querySelector('[data-k=stop]').checked = !!OPT.stop; pn.querySelector('[data-o=stop]').textContent = OPT.stop ? 'On' : 'Off';
   });
   panels.forEach(pn => pn.querySelectorAll('[data-k]').forEach(el => el.addEventListener('input', () => {
     const k = el.dataset.k;
-    OPT[k] = k === 'shake' ? +el.value / 100 : k === 'nums' || k === 'res' ? el.value : k === 'fx' || k === 'auto' || k === 'tips' ? +el.value : el.checked ? 1 : 0;
+    OPT[k] = k === 'shake' ? +el.value / 100 : k === 'nums' || k === 'res' || k === 'zoom' ? el.value : k === 'fx' || k === 'auto' || k === 'tips' || k === 'arrows' ? +el.value : el.checked ? 1 : 0;
     if (k === 'res') { RESOPT = String(OPT.res); resize(); }
+    if (k === 'zoom') { ZOOMK = OPT.zoom; resize(); }
     saveOpt(); sync();
   })));
   sync();
@@ -2845,12 +2850,13 @@ function update(dt) {
       if ((e.losT = (e.losT || Math.random() * 0.4) - dt) <= 0) { e.losT = 0.35 + Math.random() * 0.15; e.los = navLOS(e.x, e.y, e.r * 0.7); }
       if (!e.los || e.stuck > 0.6) { const f = navDir(e); if (f) { dx = f[0]; dy = f[1]; } }
     }
-    if (!ARENA && e.type !== 'ovo' && e.spd > 0 && d > 420) {   // preso numa construcao longe do heroi: reaparece fora da tela, perto dele
+    const VR = Math.hypot(W, H) / 2 / SCALE;
+    if (!ARENA && e.type !== 'ovo' && e.spd > 0 && d > VR + 80) {   // preso numa construcao longe do heroi: reaparece fora da tela, perto dele
       e.pgT = (e.pgT || 0) + dt;
       if (e.pgT >= 4) {
         if (e.pgX !== undefined && Math.hypot(e.x - e.pgX, e.y - e.pgY) < 60) {
           for (let k = 0; k < 14; k++) {
-            const a = rand(0, TAU), r = rand(520, 700), tx = clamp(P.x + Math.cos(a) * r, -M + 60, M - 60), ty = clamp(P.y + Math.sin(a) * r, -M + 60, M - 60);
+            const a = rand(0, TAU), r = rand(VR + 40, VR + 200), tx = clamp(P.x + Math.cos(a) * r, -M + 60, M - 60), ty = clamp(P.y + Math.sin(a) * r, -M + 60, M - 60);
             if (!blocked(tx, ty, e.r + 8)) { spark(e.x, e.y - 10, '#9a8a6a', 8, 90, .4, 3, 0); e.x = tx; e.y = ty; e.stuck = 0; break; }
           }
         }
@@ -4768,6 +4774,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v44', 'Dec 2, 2026', 'Threat arrows and view distance', ['Arrows on the screen edge show where a horde is coming from (the number is how many), plus blue arrows for champions and a red BOSS arrow. Turn them off in Options.', 'New View distance option (Near / Normal / Far / Wider) in Options, for seeing more of the map at the cost of smaller sprites.', 'Monsters stuck on buildings are now only relocated while off-screen.']],
   ['v43', 'Dec 2, 2026', 'Phone level-up screen and menu hero', ['On phones, the level-up screen is now compact so all 4 cards fit without scrolling (2 columns when the phone is held sideways). Reroll and Banish sit side by side.', 'The hero on the title screen is now the Paladin, walking with animated legs. Cyclone description fixed: it pushes enemies back.']],
   ['v42', 'Dec 2, 2026', 'Menu background loops', ['The menu background now fades out at the end of the map and starts again from the beginning with a new set of monsters.', 'The background is now a real mini-gameplay: its monsters and hero are the game\'s own, so any sprite change in the game shows up on the title screen too.']],
   ['v41', 'Dec 2, 2026', 'Cleaner main menu', ['The main menu now has only Enter, Soul Tree, Ranking, Account and Options. Audio, display, controls, Patch Notes and Credits moved to the new Options screen.', 'New animated menu background: a hero at max-level skills (cyclones, meteors, fire, earth spikes) wiping out the horde, with bosses dropping glowing powers.']],
@@ -5012,6 +5019,35 @@ time = 0; shake = 0;
 // =====================================================================
 const mmCv = $('minimap'), mmG = mmCv.getContext('2d');
 let mmOn = store.get('horda_mm', true); mmCv.classList.toggle('off', !mmOn);
+// setas de ameaca: mostram nas bordas da tela de onde vem a horda, os campeoes e o chefe fora da tela
+function drawThreats() {
+  if (state !== 'play' || !OPT.arrows || !P) return;
+  const R = Math.hypot(W, H) / 2 / SCALE, N = 16, cnt = new Array(N).fill(0), near = new Array(N).fill(1e9), champs = [];
+  let boss = null;
+  for (const e of enemies) {
+    if (e.dead || e.type === 'ovo' || e.baalclone) continue;
+    const dx = (e.x - P.x) * SCALE, dy = (e.y - P.y) * SCALE, sx = W / 2 + dx, sy = H / 2 + dy;
+    if (sx > -12 && sx < W + 12 && sy > -12 && sy < H + 12) continue;
+    const d = Math.hypot(e.x - P.x, e.y - P.y); if (d > R * 2.2) continue;
+    if (e.boss) { boss = e; continue; }
+    if (e.champ) { champs.push(e); continue; }
+    const k = ((Math.round(Math.atan2(dy, dx) / (TAU / N)) % N) + N) % N; cnt[k]++; if (d < near[k]) near[k] = d;
+  }
+  const x0 = 26, x1 = W - 26, y0 = 70, y1 = H - 118, cx = W / 2, cy = (y0 + y1) / 2;
+  const edge = a => { const c = Math.cos(a), s = Math.sin(a), t = Math.min(c ? ((c > 0 ? x1 : x0) - cx) / c : 1e9, s ? ((s > 0 ? y1 : y0) - cy) / s : 1e9); return [cx + c * t, cy + s * t]; };
+  const arrow = (a, size, col, alpha, label) => {
+    const [x, y] = edge(a); ctx.save(); ctx.translate(x, y); ctx.rotate(a); ctx.globalAlpha = alpha;
+    ctx.fillStyle = col; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(size, 0); ctx.lineTo(-size * .7, -size * .75); ctx.lineTo(-size * .3, 0); ctx.lineTo(-size * .7, size * .75); ctx.closePath(); ctx.stroke(); ctx.fill();
+    ctx.restore();
+    if (label) { ctx.save(); ctx.globalAlpha = Math.min(1, alpha + .2); ctx.fillStyle = '#fff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 3; ctx.font = '700 11px sans-serif'; ctx.textAlign = 'center'; const lx = x - Math.cos(a) * (size + 12), ly = y - Math.sin(a) * (size + 12) + 4; ctx.strokeText(label, lx, ly); ctx.fillText(label, lx, ly); ctx.restore(); }
+  };
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  for (let k = 0; k < N; k++) if (cnt[k] >= 3) { const f = Math.min(1, cnt[k] / 18), close = Math.max(0, 1 - near[k] / (R * 1.6)); arrow(k * TAU / N, 8 + f * 8, '#ff8a3a', .38 + .3 * f + .25 * close, cnt[k] >= 8 ? String(cnt[k]) : ''); }
+  for (const e of champs.slice(0, 3)) arrow(Math.atan2(e.y - P.y, e.x - P.x), 9, '#4a8aff', .8);
+  if (boss) { const pul = .75 + .25 * Math.sin(time * 8); arrow(Math.atan2(boss.y - P.y, boss.x - P.x), 17, '#ff2a2a', pul, 'BOSS'); }
+  ctx.restore();
+}
 function drawMinimap() {
   if (!mmOn || !P || (state !== 'play' && state !== 'cards' && state !== 'pause')) return;
   const S = mmCv.width, g = mmG; g.clearRect(0, 0, S, S);
@@ -5157,7 +5193,7 @@ const MB = (() => {
 let last = performance.now();
 function loop(now) {
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  if (hitStop > 0 && state === 'play') { hitStop -= dt; draw(); drawMinimap(); requestAnimationFrame(loop); return; }
+  if (hitStop > 0 && state === 'play') { hitStop -= dt; draw(); drawMinimap(); drawThreats(); requestAnimationFrame(loop); return; }
   if (state === 'play') {
     update(dt);
     hudT -= dt; if (hudT <= 0 && state === 'play') { hudT = 0.1; updateHUD(); }
@@ -5166,6 +5202,7 @@ function loop(now) {
   draw();
   MB.render();
   drawMinimap();
+  drawThreats();
   requestAnimationFrame(loop);
 }
 requestAnimationFrame(loop);
