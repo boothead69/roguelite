@@ -229,6 +229,16 @@
   #invStats{grid-column:1/-1;font-size:12px;color:#a8977a;font-family:Georgia,serif;display:flex;flex-wrap:wrap;gap:4px 14px;justify-content:center}
   #invStats b{color:#e8d9a8}
   @media (max-width:640px){#invBox{grid-template-columns:1fr;grid-template-rows:none;justify-items:center;padding:10px}#tip{width:100%;height:auto;min-height:120px;overflow:visible}#doll,#bag,#tip,#invStats{grid-column:1;grid-row:auto}#inv{padding:8px}#invBox{border-width:12px;padding:2px;gap:10px;max-width:100%}#doll,#bag{padding:6px}#doll{grid-template-columns:repeat(3,62px);grid-template-rows:repeat(4,62px)}#dollHero{width:170px;height:170px;margin:-85px 0 0 -85px}.slot .ico{width:54px;height:54px}#bag{grid-template-columns:repeat(8,34px);grid-auto-rows:34px;gap:2px}#tip{min-height:84px}}
+  #tune{position:fixed;left:8px;top:64px;z-index:80;width:236px;max-height:calc(100vh - 150px);overflow:auto;background:rgba(10,7,4,.93);border:1px solid #8a7040;padding:8px 8px 10px;font-size:12px;color:#d8c8a8;display:none;touch-action:pan-y;box-shadow:0 0 16px #000}
+  #tune.on{display:block}
+  #tune h4{margin:0 0 6px;font-size:12px;letter-spacing:2px;color:#e0b050;display:flex;justify-content:space-between;align-items:center}
+  #tune .trow{display:grid;grid-template-columns:1fr 26px 44px 26px;gap:3px;align-items:center;margin:3px 0}
+  #tune .trow span{line-height:1.15}
+  #tune button{background:#1a130b;border:1px solid #5a4528;color:#e8d8b0;font:inherit;font-size:14px;padding:2px 0;cursor:pointer}
+  #tune button.v{font-size:12px;color:#ffd23a}#tune button.v.chg{background:#3a2a0e;border-color:#c9a040}
+  #tune .tfoot{display:flex;gap:6px;margin-top:8px}#tune .tfoot button{flex:1;padding:5px 0;font-size:11px}
+  #tune .tnote{font-size:10.5px;color:#8a7a5a;margin-top:6px;line-height:1.3}
+  #tuneBadge{position:absolute;left:10px;top:48px;z-index:5;font-size:11px;letter-spacing:2px;color:#ffb040;opacity:.85;display:none;pointer-events:none}
   #lootToast{position:absolute;left:50%;top:16%;transform:translateX(-50%);z-index:30;width:min(260px,70vw);padding:8px 10px;background:linear-gradient(180deg,#14100b,#0a0705);border:1px solid #6a5535;box-shadow:0 0 14px #000;font-size:12px;line-height:1.3;color:#d8c8a8;cursor:pointer;opacity:0;pointer-events:none;transition:opacity .2s}
   #lootToast.on{opacity:1;pointer-events:auto}
   #tipToast{position:absolute;left:50%;top:9%;transform:translateX(-50%);z-index:31;width:min(340px,86vw);padding:8px 12px;background:rgba(10,7,4,.92);border:1px solid #8a7040;color:#e8d8b0;font-size:12.5px;line-height:1.35;text-align:center;opacity:0;pointer-events:none;transition:opacity .25s}
@@ -402,6 +412,7 @@
   <div id="bossbar" class="hidden"><div id="bossname"></div><div class="bar"><i id="bosshp"></i></div><div id="bossarmor" class="hidden"><i id="bossarm"></i></div></div>
   <div id="banner"></div>
   <div id="lootToast"></div>
+  <div id="tuneBadge">TUNED · NOT RANKED</div>
   <div id="tipToast"></div>
   <div id="panel">
     <div class="orbwrap"><div class="orb" id="lifeOrb"><div class="liq" id="lifeLiq"></div><div class="glass"></div><b><span id="lifeTxt">100</span><small>LIFE</small></b></div><div class="deco dragon"></div></div>
@@ -637,6 +648,7 @@ addEventListener('keydown', e => {
   if (k === 'n') { mmOn = !mmOn; store.set('horda_mm', mmOn); mmCv.classList.toggle('off', !mmOn); }
   if (k === 'b') summonBoss();
   if (k === 'e' && state === 'play') toastEquip();
+  if (k === 't' && (state === 'play' || state === 'pause')) window.toggleTune();
   if (k === 'i') { if (state === 'play') openInv(); else if (state === 'inv') closeInv(); }
   if (k === 'escape' && state === 'inv') closeInv();
 });
@@ -1724,6 +1736,40 @@ const soulIco = i => `<i class="soulico" style="filter:hue-rotate(${SOULS[i].hue
 // ---------- opções de legibilidade e níveis de perigo ----------
 const OPT = Object.assign({ shake: 1, nums: 'crit', stop: 1, fx: 1, res: 'auto', auto: 0, tips: 1 }, store.get('horda_opt', {}) || {});
 RESOPT = String(OPT.res || 'auto'); resize();
+// ---------- painel de ajuste manual (T) ----------
+const TUNE_DEF = [
+  ['xp', 'XP gained', 1], ['drop', 'Item drop rate', 1], ['dropCd', 'Item drop cooldown (s)', 5], ['rarity', 'Item quality (rare/unique)', 1],
+  ['mobHp', 'Mob HP', 1], ['bossHp', 'Boss HP', 1], ['blueHp', 'Blue mob HP', 1], ['blueDrop', 'Blue mob drops', 1], ['bossDrop', 'Boss drops (items)', 1],
+  ['champ', 'Blue mob frequency', 1], ['spawn', 'Spawn rate / crowd', 1], ['mobSpd', 'Mob speed (new spawns)', 1],
+  ['mobDmg', 'Mob damage', 1], ['bossDmg', 'Boss damage', 1], ['dmg', 'Your damage', 1], ['taken', 'Damage you take', 1], ['speed', 'Your speed', 1],
+  ['heal', 'Heart / potion drops', 1], ['souls', 'Souls at end of run', 1],
+];
+const TUNE_STEPS = [0.1, 0.25, 0.5, 0.75, 1, 1.25, 1.5, 2, 3, 5, 10], CD_STEPS = [0, 1, 2, 3, 5, 8, 12, 20];
+const TUNE = {}; for (const [k, , d] of TUNE_DEF) TUNE[k] = d;
+try { const sv = JSON.parse(localStorage.getItem('horda_tune') || '{}'); for (const k in TUNE) if (typeof sv[k] === 'number') TUNE[k] = sv[k]; } catch (e) {}
+const tuneChanged = () => TUNE_DEF.some(([k, , d]) => TUNE[k] !== d);
+let tunedRun = false;
+function tuneUI() {
+  const box = document.createElement('div'); box.id = 'tune';
+  const stop = e => e.stopPropagation(); ['pointerdown', 'touchstart', 'mousedown', 'click', 'keydown', 'keyup'].forEach(ev => box.addEventListener(ev, stop));
+  const draw = () => {
+    let h = '<h4>TUNING <button id="tuneX" style="padding:0 7px;font-size:12px">✕</button></h4>';
+    for (const [k, name, d] of TUNE_DEF) h += `<div class="trow"><span>${name}</span><button data-k="${k}" data-s="-1">−</button><button class="v${TUNE[k] !== d ? ' chg' : ''}" data-k="${k}" data-s="0" title="Tap to reset">${k === 'dropCd' ? TUNE[k] + 's' : '×' + TUNE[k]}</button><button data-k="${k}" data-s="1">+</button></div>`;
+    h += '<div class="tfoot"><button id="tuneReset">RESET ALL</button></div><div class="tnote">Changes apply live and are saved. Any change makes the run unranked. Tap a value to reset it. Speed changes affect new spawns.</div>';
+    box.innerHTML = h;
+    box.querySelector('#tuneX').onclick = () => box.classList.remove('on');
+    box.querySelector('#tuneReset').onclick = () => { for (const [k, , d] of TUNE_DEF) TUNE[k] = d; save(); draw(); };
+    box.querySelectorAll('button[data-k]').forEach(b => b.onclick = () => {
+      const k = b.dataset.k, st = +b.dataset.s, def = TUNE_DEF.find(x => x[0] === k)[2], arr = k === 'dropCd' ? CD_STEPS : TUNE_STEPS;
+      if (st === 0) TUNE[k] = def; else { let i = arr.indexOf(TUNE[k]); if (i < 0) i = arr.findIndex(v => v >= TUNE[k]); if (i < 0) i = arr.length - 1; TUNE[k] = arr[Math.max(0, Math.min(arr.length - 1, i + st))]; }
+      save(); draw(); b.blur();
+    });
+  };
+  const save = () => { try { localStorage.setItem('horda_tune', JSON.stringify(TUNE)); } catch (e) {} if (tuneChanged() && state === 'play') tunedRun = true; $('tuneBadge').style.display = tunedRun || tuneChanged() ? 'block' : 'none'; };
+  document.body.appendChild(box); draw();
+  window.toggleTune = () => { box.classList.toggle('on'); if (box.classList.contains('on')) draw(); };
+}
+tuneUI();
 { const sb = Object.getOwnPropertyDescriptor(CanvasRenderingContext2D.prototype, 'shadowBlur');   // Effects: Reduced desliga todo shadowBlur (muito caro em GPU fraca)
   Object.defineProperty(ctx, 'shadowBlur', { configurable: true, get() { return sb.get.call(ctx); }, set(v) { sb.set.call(ctx, OPT.fx ? v : 0); } }); }
 const saveOpt = () => store.set('horda_opt', OPT);
@@ -1795,10 +1841,12 @@ function initOptions() {
       <label><span>Effects</span><select data-k="fx"><option value="1">Full</option><option value="0">Reduced (faster)</option></select><b></b></label>
       <label><span>Resolution</span><select data-k="res"><option value="auto">Auto</option><option value="1">100%</option><option value="0.75">75%</option><option value="0.5">50%</option></select><b></b></label>
       <label><span>Auto-equip upgrades</span><select data-k="auto"><option value="0">Off</option><option value="1">Clear upgrades only</option></select><b></b></label>
-      <label><span>Tips</span><select data-k="tips"><option value="1">On</option><option value="0">Off</option></select><b></b></label>`;
+      <label><span>Tips</span><select data-k="tips"><option value="1">On</option><option value="0">Off</option></select><b></b></label>
+      <label><span>Tuning panel (T)</span><button type="button" data-tune style="font:inherit;padding:2px 10px;background:#1a130b;border:1px solid #5a4528;color:#e8d8b0;cursor:pointer">Open</button><b></b></label>`;
     return d;
   };
   const panels = [...document.querySelectorAll('.volpanel')].map(vp => { const o = mk(); vp.insertAdjacentElement('afterend', o); return o; });
+  panels.forEach(pn => { const tb = pn.querySelector('[data-tune]'); if (tb) tb.onclick = () => window.toggleTune(); });
   const sync = () => panels.forEach(pn => {
     pn.querySelector('[data-k=shake]').value = Math.round(OPT.shake * 100); pn.querySelector('[data-o=shake]').textContent = Math.round(OPT.shake * 100) + '%';
     pn.querySelector('[data-k=nums]').value = OPT.nums; pn.querySelector('[data-k=fx]').value = String(OPT.fx); pn.querySelector('[data-k=res]').value = String(OPT.res); pn.querySelector('[data-k=auto]').value = String(OPT.auto || 0); pn.querySelector('[data-k=tips]').value = String(OPT.tips === 0 ? 0 : 1);
@@ -1878,7 +1926,7 @@ function newGame() {
   P.equip = {}; P.bag = []; P.beltMax = 4 + ml('bolsa'); P.belt = Array(2 + ml('cinto')).fill(1); P.onKill = 0; P.potT = 0; P.potRate = 0; drops = [];
   $('invBtn').classList.remove('new'); renderBelt();
   HERO.apply(); P.hp = P.maxHp;
-  P.dropMul = 1; P.startCards = 0; P.lootCd = 0;
+  P.dropMul = 1; P.startCards = 0; P.lootCd = 0; tunedRun = tuneChanged(); $('tuneBadge').style.display = tunedRun ? 'block' : 'none';
   for (const id of RUNBOOST) { const b = BOOSTS.find(x => x.id === id); if (b) b.apply(); }
   P.boosts = RUNBOOST.slice(); RUNBOOST = [];
   P.soul = null; P.soulHp = 0; if (META.slEq != null && META.slEq >= 0 && soulOwned(META.slEq)) { P.soul = META.slEq; applySoul(P.soul, 1); }
@@ -1941,7 +1989,7 @@ function spawnEnemy(type, x, y, champ) {
   const T = ET[type];
   if (x === undefined) [x, y] = edgePos();
   let hpMul = (T.boss ? 1 : 1 + (wave - 1) * 0.22 + time / 60 * 0.06) * MAPC.hp * DG.hp;
-  let spd = T.spd * (T.boss ? 1 : 1 + Math.min(0.35, wave * 0.015)) * (P && P.enemySpd || 1) * (T.boss ? 1 : DG.spd), dmg = T.dmg * (T.boss ? 1 : 1 + wave * 0.05), r = T.r;
+  let spd = T.spd * (T.boss ? 1 : 1 + Math.min(0.35, wave * 0.015)) * (P && P.enemySpd || 1) * (T.boss ? 1 : DG.spd * TUNE.mobSpd), dmg = T.dmg * (T.boss ? 1 : 1 + wave * 0.05), r = T.r;
   let pal = PAL[type];
   if (champ) {
     hpMul *= 3.5; spd *= 1.15; dmg *= 1.3; r *= 1.15;
@@ -2174,7 +2222,7 @@ function spawnBoss(type) {
 // =====================================================================
 function mkGem(x, y, v) { return { x, y, v, pull: false, ph: Math.random() * TAU }; }
 function addXP(v) {
-  P.xp += v * P.xpMul * MAPC.xp;
+  P.xp += v * P.xpMul * MAPC.xp * TUNE.xp;
   while (P.xp >= P.next) { P.xp -= P.next; P.lvl++; P.next = xpNeed(P.lvl); pending++; SFX.play('levelup'); }
   if (pending > 0 && state === 'play') openLevelUp();
 }
@@ -2197,7 +2245,8 @@ function hurt(e, base, kx, ky, dot) {
   const ny = e.y - spriteH(e.type) * (e.r / ET[e.type].r) * 1.05;
   if (!dot && Math.random() < P.miss) { addNum(e.x + rand(-6, 6), ny, 'MISS', '#9a9a9a', 11); return; }
   const crit = Math.random() < P.crit;
-  let d = Math.max(1, Math.round(base * P.dmgMul * (crit ? P.critDmg : 1)));
+  let d = Math.max(1, Math.round(base * P.dmgMul * TUNE.dmg * (crit ? P.critDmg : 1)));
+  d = Math.max(1, Math.round(d / (e.boss ? TUNE.bossHp : e.champ ? TUNE.blueHp : TUNE.mobHp)));
   if (e.armor > 0) { e.armor -= d; d = Math.max(1, Math.round(d * 0.2)); if (e.armor <= 0) { e.armor = 0; showBanner('THE GOLEM\'S ARMOR SHATTERS!', '#e0b050'); spark(e.x, e.y, '#bbb', 40, 300, .8, 4, 300); shake = .3; } }
   recDmg(SRC || 'other', Math.min(d, Math.max(0, e.hp)), !!dot, e.boss);
   e.hp -= d; e.flash = crit ? 0.11 : 0.07;
@@ -2229,9 +2278,7 @@ function kill(e) {
   if (P.onKill) P.hp = Math.min(P.maxHp, P.hp + P.onKill);
   if (e.boss) {
     dropItem(e.x - 30, e.y + 20, rollRar(4), null, true);
-    dropItem(e.x + 40, e.y - 10, rollRar(2.5));
-    dropItem(e.x, e.y + 50, rollRar(2.5));
-    for (let i = 0; i < ml('dBoss'); i++) dropItem(e.x + rand(-70, 70), e.y + rand(-60, 60), rollRar(3));
+    for (let i = 0, n = Math.round((2 + ml('dBoss')) * TUNE.bossDrop); i < n; i++) dropItem(e.x + rand(-70, 70), e.y + rand(-60, 60), rollRar(2.5));
     pickups.push({ x: e.x - 50, y: e.y - 30, k: 'pot' });
     bossKills++; bossSlain[e.type] = 1;
     for (let i = 0; i < 14; i++) gems.push(mkGem(e.x + rand(-70, 70), e.y + rand(-70, 70), 20));
@@ -2244,17 +2291,17 @@ function kill(e) {
   const v = e.champ ? 5 : e.xp >= 8 ? 20 : e.xp >= 4 ? 5 : e.xp;
   if (v > 0) { if (gems.length < 550) gems.push(mkGem(e.x, e.y, v)); else { let bg = null, bq = 1e18; for (const g of gems) { const q = (g.x - e.x) ** 2 + (g.y - e.y) ** 2; if (q < bq) { bq = q; bg = g; } } bg.v += v; } }   // cheio: o XP soma na gema mais perto do inimigo morto
   // saque: o limite de tempo impede enxurrada de itens em hordas enormes; os talentos de saque melhoram o GRAU, nao a quantidade
-  if (e.champ && Math.random() < 0.3 * P.dropMul) lootDrop(e.x, e.y, rollRar(1.6));
-  else if (P.lootCd <= 0 && Math.random() < 0.004 * P.dropMul) { P.lootCd = 5; lootDrop(e.x, e.y, rollRar(0.6)); }
-  if (Math.random() < 0.012) pickups.push({ x: e.x + 8, y: e.y + 6, k: 'pot' });
+  if (e.champ && Math.random() < 0.3 * P.dropMul * TUNE.blueDrop) lootDrop(e.x, e.y, rollRar(1.6));
+  else if (P.lootCd <= 0 && Math.random() < 0.004 * P.dropMul * TUNE.drop) { P.lootCd = TUNE.dropCd; lootDrop(e.x, e.y, rollRar(0.6)); }
+  if (Math.random() < 0.012 * TUNE.heal) pickups.push({ x: e.x + 8, y: e.y + 6, k: 'pot' });
   const r = Math.random();
-  const hl = 0.009 * DG.heal;
+  const hl = 0.009 * DG.heal * TUNE.heal;
   if (r < hl) pickups.push({ x: e.x, y: e.y, k: 'heart' });
   else if (r < hl + 0.004) pickups.push({ x: e.x, y: e.y, k: 'magnet' });
 }
 function damagePlayer(d, src) {
   if (P.inv > 0 || state !== 'play' || winT >= 0) return;   // final boss morto: sem dano durante a animacao de vitoria
-  d *= MAPC.dmg * DG.dmg * (P.takenMul || 1);
+  d *= MAPC.dmg * DG.dmg * (P.takenMul || 1) * TUNE.taken * (src && typeof src === 'object' ? (src.boss ? TUNE.bossDmg : TUNE.mobDmg) : 1);
   const ny = P.y - 34 * VS;
   if (Math.random() < Math.min(0.75, P.evade)) { P.inv = 0.25; addNum(P.x + rand(-6, 6), ny, 'DODGE', '#7fe0ff', 12, false, true); SFX.play('dodge'); return; }
   let dmg = Math.max(1, Math.round(d - P.armor));
@@ -2564,13 +2611,13 @@ function update(dt) {
   }
   if (!ARENA) spawnT -= dt;
   if (spawnT <= 0) {
-    spawnT = Math.max(0.15, 1.0 - wave * 0.07) * DG.spawn * (bossRef ? 1.4 : 1);
+    spawnT = Math.max(0.15, 1.0 - wave * 0.07) * DG.spawn * (bossRef ? 1.4 : 1) / TUNE.spawn;
     const n = 1 + Math.floor(wave / 2);
-    const capE = Math.min(MAXE, 50 + wave * 28);   // limite cresce com a onda: 78 na 1, 190 na 5, 320 da 10 em diante
+    const capE = Math.min(MAXE, (50 + wave * 28) * Math.max(0.3, TUNE.spawn));   // limite cresce com a onda: 78 na 1, 190 na 5, 320 da 10 em diante
     for (let i = 0; i < n && enemies.length < capE; i++) spawnEnemy(pickType());
   }
   if (!ARENA) champT -= dt;
-  if (champT <= 0) { champT = 45 * DG.champ; spawnChampions(); }
+  if (champT <= 0) { champT = 45 * DG.champ / TUNE.champ; spawnChampions(); }
   screamT -= dt; if (screamT <= 0) { screamT = rand(28, 70); SFX.play('scream'); }
   if (!ARENA) gemT -= dt;
   if (gemT <= 0) {
@@ -2593,8 +2640,8 @@ function update(dt) {
     P.y = clamp(P.y + P.dashV[1] * DASH_SPD * k, -MM + P.r, MM - P.r);
     P.ghosts.push({ x: P.x, y: P.y, t: 0.28, row: dirRow(P.dashV[0], P.dashV[1]), frame: Math.floor(P.walk * 0.9) % 8 });
   } else {
-    P.x = clamp(P.x + mv.x * P.speed * slowMul * dt, -MM + P.r, MM - P.r);
-    P.y = clamp(P.y + mv.y * P.speed * slowMul * dt, -MM + P.r, MM - P.r);
+    P.x = clamp(P.x + mv.x * P.speed * TUNE.speed * slowMul * dt, -MM + P.r, MM - P.r);
+    P.y = clamp(P.y + mv.y * P.speed * TUNE.speed * slowMul * dt, -MM + P.r, MM - P.r);
   }
   if (ARENA) arenaBound(P, P.r);
   collide(P, P.r);
@@ -3852,6 +3899,7 @@ function lootDrop(x, y, rar) {
   dropItem(x, y, rar);
 }
 function rollRar(boost) {
+  boost *= TUNE.rarity;
   const r = Math.random(), ul = ml('dUnique') * 0.003;                              // Living Legend
   if (r < 0.015 * boost + ul) return 'unique';
   if (r < 0.015 * boost + ul + 0.09 * boost) return 'rare';
@@ -4220,7 +4268,7 @@ function gameOver(win) {
   $('stats').innerHTML = `<span>Time</span><b>${fmtTime(realT)}</b><span>Level</span><b>${P.lvl}</b><span>Kills</span><b>${kills}</b><span>Wave</span><b>${wave}</b>${DNG ? `<span>Danger</span><b>${DNG} · ${DANGER[DNG].name}</b>` : ''}<span>Best</span><b>${fmtTime(b.t)}${b.win ? ' (victory)' : ''}${isBest ? ' ★' : ''}</b>`;
   $('dmOver').innerHTML = meterHTML(false);
   const sT = Math.floor(realT / 10), sK = Math.floor(kills / 25), sL = P.lvl * 2, sB = bossKills * 25, sW = win ? 100 : 0;
-  const raw = sT + sK + sL + sB + sW, mult = MAPC.souls * DG.souls * 0.2 * (1 + ml('ganancia') * 0.08);
+  const raw = sT + sK + sL + sB + sW, mult = MAPC.souls * DG.souls * TUNE.souls * 0.2 * (1 + ml('ganancia') * 0.08);
   const souls = Math.round(raw * mult);
   let unlockMsg = '';
   if (win && MAPI === (META.mapMax || 0) && MAPI < MAPS.length - 1) { META.mapMax = MAPI + 1; unlockMsg = 'New realm unlocked: ' + MAPS[MAPI + 1].name; }
@@ -4415,7 +4463,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
-  ['v39', 'Dec 1, 2026', 'Danger levels, impact and options', ['Loot rework: common enemies now drop at most one item every 5 seconds, so a huge horde no longer buries the floor in items. The four loot upgrades now raise item QUALITY instead of adding more drops (Normal items turn into Magic, Magic into Rare, and so on), Normal items no longer drop (they become XP), and only Magic and better items show a name on the floor. Bosses and champions drop as before.', 'Ranking: wins faster than the game allows without Summon are rejected, and suspicious entries can now be hidden by the admin.', 'One-time tips appear at the right moment (controls, evolution, items, the final-room gate). Turn them off with Tips in Options.', 'Card Banish: once per run, on a level-up you can banish a NEW skill or passive card so it never shows again that run. The Soul Tree has a Unique Log listing which unique items you have found.', 'Each final boss now has its own look: Veshara drips poison, Skorrath orbits ice shards, Malgrath circles spectral wisps, Ignarok grows horns and rising embers, the Hollow Sovereign wears a crown of floating shards. Your hero gets a dark outline and a warm rim light so it matches the monsters.', 'Original names: final bosses, arenas, souls and elite bosses have new names of our own (Veshara, Skorrath, Malgrath, Ignarok, the Hollow Sovereign, the Glass Crypt, Throne of Ruin, Cinder Sanctum...). Gameplay and saves are unchanged.', 'Loot toast: picking up an item shows what goes up or down versus what you wear (press E or tap to equip). New option Auto-equip upgrades equips items that are better in every stat. Inventory has a Discard All Normal button.', 'High realms scale better: dropped items get +35% power per realm and +8% per Danger level, hearts heal at least 12% of your max life, Bone Shield absorbs more in harder realms, and Life Spring heals more as the realm gets tougher.', 'Performance options: a new Resolution setting (Auto, 100%, 75%, 50%) in Options, with Auto capping touch screens at 1.25x to save battery and frame rate, and Effects: Reduced now really lightens the load (no glow shadows, no full-screen saturation pass).', 'Camera now accounts for the bottom panel: the hero sits in the middle of the visible area, so you see more of the world below and threats from below show up sooner.', 'Standing still no longer works against crowds: each extra enemy touching you adds 15% to contact damage, up to +60%.', 'Gentler start: the enemy cap now grows with the wave (78 at wave 1, 190 at wave 5, 320 from wave 10), and the Summon Boss button stays hidden on the first waves and until you have earned 200 souls in total. The B key still works.', 'Balance: Multishot (Amazon) and Vengeful Spirits (Necromancer) are much stronger so the paid heroes no longer start behind the free Sorcerer, Multishot arrows pierce more, and Blessed Hammer is toned down by 25%.', 'Less visual noise: damage numbers now default to crits only (change it in Options), damage-over-time ticks only show on "All", at most 30 normal numbers at once, and the target bar appears only for champions, uniques and bosses.', 'Easier to find your hero in a horde: the hero no longer disappears while blinking after a hit (it fades instead), has a pale ring on the ground, and a faint silhouette shows through monsters in front of it.', 'Small fixes: the target bar shows Malgrath\'s Shade instead of an internal id, two unused sprites no longer cause 404 errors on load, and a boss-room cleanup bug was fixed.', 'The souls breakdown now adds up: it shows the raw sum, the multiplier applied (realm, Danger, bonuses) and the new balance.', 'Phone HUD fixed: smaller top buttons that no longer cover the timer, a smaller minimap, and the skill bar is visible again above the XP bar (it was squeezed to zero width).', 'Menu layout fixed: the logo is no longer cut off at the top and scales with screen height (also on landscape phones), and BEGIN stays pinned at the bottom of the hero screen.', 'Evasion fixed: the Evasion card can no longer lower your dodge chance, and total evasion is capped at 75%.', 'Damage meter fixed: Earth Spikes no longer counts as Thunder Strike, and shield Thorns no longer counts as Earth Spikes.', 'Fixed dying right after killing the final boss: the hero now takes no damage during the 2.5 s victory sequence.', 'Ranking order fixed: among victories the fastest time now ranks first (kills no longer come before time), so holding a boss alive to farm kills no longer helps.', 'Danger rankings: each Danger level (1-5) now has its own board, and saving a Danger run no longer shows a false "Could not submit" message. Older Danger scores stay on the old shared board, which is no longer shown.', 'Fixed potion keys (1-4) picking a card by accident: number keys are ignored for the first 0.6 s after a level-up screen opens and while held down.', 'Fixed XP landing far away: when the ground is full of gems, a kill now adds its XP to the nearest gem instead of a random one across the map, so levels come at a steady pace instead of in bursts.', 'Item details now fit the panel without scrolling: the comparison sits beside the item and the Souls list is tighter.', 'Two rankings: the normal one (no Summon Boss) and a separate ⚡ Summon ranking for runs that skipped waves with Summon Boss.', 'New fullscreen button next to pause (top right) for a more immersive view. It is hidden on browsers that cannot fullscreen a page, such as iPhone Safari.', 'Heroes were rebuilt with heavier, darker gear: iron plate for the Paladin and Barbarian, black leather and shoulder guards, tattered capes and hoods, dark metal gloves and boots.', 'The clock, score and ranking time now use real play time. Summoning a boss early or entering the final room no longer changes the displayed time. The final boss can only be summoned after every earlier boss is dead.', 'Weapons are now one-handed or two-handed. Two-handed weapons hit harder and take the shield slot; one-handed ones (daggers, hand axes, swords, maces) leave it free for a shield. New wands (Bone Wand, Crystal Wand) roll cooldown reduction instead of damage.', 'New shield slot with 4 shield types. Shields roll armor and Thorns: a share of the damage you take is reflected to the attacker, a tank build. Three new uniques: Wand of the Archmage, Fang of the Night and Wall of the Last Stand.', 'Chests from champion packs and bosses are now golden, glow and pulse, with a light beam, so they are easy to spot.', 'The inventory keeps one fixed size when you select items (it used to grow and shrink). The dragon and spider above the orbs are half size and peek out from behind them.', 'The final boss room no longer opens just because 12 minutes passed: you must have slain every earlier boss of the realm first. Until then the run holds at wave 24 and a reminder lists the bosses still alive.', 'Danger levels 1-5 for every realm: each one stacks a new penalty (more life, harder hits, faster spawns, bigger champion packs, faster enemies, scarcer hearts) and pays +25% souls per level. Win on a Danger level to unlock the next one in that realm.', 'Danger runs have their own ranking (the Danger button on the ranking screen).', 'Hit-stop on boss and champion kills, stronger flash on critical hits and bone chips on skeletons.', 'New options in the menu and pause screen: screen shake intensity, damage numbers (all, crits only, off), hit-stop on/off and reduced effects.', 'Balance pass from automated measurements: Meteor and Poison Cloud damage cut by 45%, Blessed Hammer and Blizzard by 20%, Holy Lance by up to 20% at high levels; Soul Drain, Thunder Strike and Earth Spikes +80%, Cyclone, Ricochet Blade and Frost Nova +50%.', 'Gloomhollow is brighter: a wider hero light, stronger lamps and a lighter night, with a cold drifting mist and a slow blood-red pulse at the screen edges to keep it ominous.', 'Inventory grown to 32 slots (4 rows), with the item details moved under the bag so the window no longer needs scrolling on regular screens with larger item icons, including the equipped ones, and redrawn with a gothic iron frame, a skull crest, carved sockets tinted by item rarity and a ghost of your hero behind the equipment.', 'New damage meter: damage by skill split into direct hits and damage over time, with the share going to bosses. Shown on the pause screen, the level-up screen (top 6) and the end-of-run screen.', 'Souls: the final boss of each realm drops a Soul the first time you defeat it. Souls go in the new slot beside the helm and carry over to every later run: Veshara +6% experience, Skorrath +10% life, Malgrath +25% damage, Ignarok +35% life, Prime Evil -12% cooldowns and +8% crit.', 'Item borders now show the grade at a glance: grey normal, blue magic, yellow rare, orange unique (with a glow).', 'HUD: carved stone reliefs and skull candles fill the empty sides of the bottom bar on wide screens (kept low contrast on purpose).', 'Final bosses of every realm now have 50% more life, for a longer last fight.']],
+  ['v39', 'Dec 1, 2026', 'Danger levels, impact and options', ['Tuning panel: press T (or Options > Tuning panel) to adjust XP, drops, mob and boss life and damage, blue mobs, spawn rate, your own damage and speed and more, live while you play. Settings are saved. Any change makes the run unranked.', 'Loot rework: common enemies now drop at most one item every 5 seconds, so a huge horde no longer buries the floor in items. The four loot upgrades now raise item QUALITY instead of adding more drops (Normal items turn into Magic, Magic into Rare, and so on), Normal items no longer drop (they become XP), and only Magic and better items show a name on the floor. Bosses and champions drop as before.', 'Ranking: wins faster than the game allows without Summon are rejected, and suspicious entries can now be hidden by the admin.', 'One-time tips appear at the right moment (controls, evolution, items, the final-room gate). Turn them off with Tips in Options.', 'Card Banish: once per run, on a level-up you can banish a NEW skill or passive card so it never shows again that run. The Soul Tree has a Unique Log listing which unique items you have found.', 'Each final boss now has its own look: Veshara drips poison, Skorrath orbits ice shards, Malgrath circles spectral wisps, Ignarok grows horns and rising embers, the Hollow Sovereign wears a crown of floating shards. Your hero gets a dark outline and a warm rim light so it matches the monsters.', 'Original names: final bosses, arenas, souls and elite bosses have new names of our own (Veshara, Skorrath, Malgrath, Ignarok, the Hollow Sovereign, the Glass Crypt, Throne of Ruin, Cinder Sanctum...). Gameplay and saves are unchanged.', 'Loot toast: picking up an item shows what goes up or down versus what you wear (press E or tap to equip). New option Auto-equip upgrades equips items that are better in every stat. Inventory has a Discard All Normal button.', 'High realms scale better: dropped items get +35% power per realm and +8% per Danger level, hearts heal at least 12% of your max life, Bone Shield absorbs more in harder realms, and Life Spring heals more as the realm gets tougher.', 'Performance options: a new Resolution setting (Auto, 100%, 75%, 50%) in Options, with Auto capping touch screens at 1.25x to save battery and frame rate, and Effects: Reduced now really lightens the load (no glow shadows, no full-screen saturation pass).', 'Camera now accounts for the bottom panel: the hero sits in the middle of the visible area, so you see more of the world below and threats from below show up sooner.', 'Standing still no longer works against crowds: each extra enemy touching you adds 15% to contact damage, up to +60%.', 'Gentler start: the enemy cap now grows with the wave (78 at wave 1, 190 at wave 5, 320 from wave 10), and the Summon Boss button stays hidden on the first waves and until you have earned 200 souls in total. The B key still works.', 'Balance: Multishot (Amazon) and Vengeful Spirits (Necromancer) are much stronger so the paid heroes no longer start behind the free Sorcerer, Multishot arrows pierce more, and Blessed Hammer is toned down by 25%.', 'Less visual noise: damage numbers now default to crits only (change it in Options), damage-over-time ticks only show on "All", at most 30 normal numbers at once, and the target bar appears only for champions, uniques and bosses.', 'Easier to find your hero in a horde: the hero no longer disappears while blinking after a hit (it fades instead), has a pale ring on the ground, and a faint silhouette shows through monsters in front of it.', 'Small fixes: the target bar shows Malgrath\'s Shade instead of an internal id, two unused sprites no longer cause 404 errors on load, and a boss-room cleanup bug was fixed.', 'The souls breakdown now adds up: it shows the raw sum, the multiplier applied (realm, Danger, bonuses) and the new balance.', 'Phone HUD fixed: smaller top buttons that no longer cover the timer, a smaller minimap, and the skill bar is visible again above the XP bar (it was squeezed to zero width).', 'Menu layout fixed: the logo is no longer cut off at the top and scales with screen height (also on landscape phones), and BEGIN stays pinned at the bottom of the hero screen.', 'Evasion fixed: the Evasion card can no longer lower your dodge chance, and total evasion is capped at 75%.', 'Damage meter fixed: Earth Spikes no longer counts as Thunder Strike, and shield Thorns no longer counts as Earth Spikes.', 'Fixed dying right after killing the final boss: the hero now takes no damage during the 2.5 s victory sequence.', 'Ranking order fixed: among victories the fastest time now ranks first (kills no longer come before time), so holding a boss alive to farm kills no longer helps.', 'Danger rankings: each Danger level (1-5) now has its own board, and saving a Danger run no longer shows a false "Could not submit" message. Older Danger scores stay on the old shared board, which is no longer shown.', 'Fixed potion keys (1-4) picking a card by accident: number keys are ignored for the first 0.6 s after a level-up screen opens and while held down.', 'Fixed XP landing far away: when the ground is full of gems, a kill now adds its XP to the nearest gem instead of a random one across the map, so levels come at a steady pace instead of in bursts.', 'Item details now fit the panel without scrolling: the comparison sits beside the item and the Souls list is tighter.', 'Two rankings: the normal one (no Summon Boss) and a separate ⚡ Summon ranking for runs that skipped waves with Summon Boss.', 'New fullscreen button next to pause (top right) for a more immersive view. It is hidden on browsers that cannot fullscreen a page, such as iPhone Safari.', 'Heroes were rebuilt with heavier, darker gear: iron plate for the Paladin and Barbarian, black leather and shoulder guards, tattered capes and hoods, dark metal gloves and boots.', 'The clock, score and ranking time now use real play time. Summoning a boss early or entering the final room no longer changes the displayed time. The final boss can only be summoned after every earlier boss is dead.', 'Weapons are now one-handed or two-handed. Two-handed weapons hit harder and take the shield slot; one-handed ones (daggers, hand axes, swords, maces) leave it free for a shield. New wands (Bone Wand, Crystal Wand) roll cooldown reduction instead of damage.', 'New shield slot with 4 shield types. Shields roll armor and Thorns: a share of the damage you take is reflected to the attacker, a tank build. Three new uniques: Wand of the Archmage, Fang of the Night and Wall of the Last Stand.', 'Chests from champion packs and bosses are now golden, glow and pulse, with a light beam, so they are easy to spot.', 'The inventory keeps one fixed size when you select items (it used to grow and shrink). The dragon and spider above the orbs are half size and peek out from behind them.', 'The final boss room no longer opens just because 12 minutes passed: you must have slain every earlier boss of the realm first. Until then the run holds at wave 24 and a reminder lists the bosses still alive.', 'Danger levels 1-5 for every realm: each one stacks a new penalty (more life, harder hits, faster spawns, bigger champion packs, faster enemies, scarcer hearts) and pays +25% souls per level. Win on a Danger level to unlock the next one in that realm.', 'Danger runs have their own ranking (the Danger button on the ranking screen).', 'Hit-stop on boss and champion kills, stronger flash on critical hits and bone chips on skeletons.', 'New options in the menu and pause screen: screen shake intensity, damage numbers (all, crits only, off), hit-stop on/off and reduced effects.', 'Balance pass from automated measurements: Meteor and Poison Cloud damage cut by 45%, Blessed Hammer and Blizzard by 20%, Holy Lance by up to 20% at high levels; Soul Drain, Thunder Strike and Earth Spikes +80%, Cyclone, Ricochet Blade and Frost Nova +50%.', 'Gloomhollow is brighter: a wider hero light, stronger lamps and a lighter night, with a cold drifting mist and a slow blood-red pulse at the screen edges to keep it ominous.', 'Inventory grown to 32 slots (4 rows), with the item details moved under the bag so the window no longer needs scrolling on regular screens with larger item icons, including the equipped ones, and redrawn with a gothic iron frame, a skull crest, carved sockets tinted by item rarity and a ghost of your hero behind the equipment.', 'New damage meter: damage by skill split into direct hits and damage over time, with the share going to bosses. Shown on the pause screen, the level-up screen (top 6) and the end-of-run screen.', 'Souls: the final boss of each realm drops a Soul the first time you defeat it. Souls go in the new slot beside the helm and carry over to every later run: Veshara +6% experience, Skorrath +10% life, Malgrath +25% damage, Ignarok +35% life, Prime Evil -12% cooldowns and +8% crit.', 'Item borders now show the grade at a glance: grey normal, blue magic, yellow rare, orange unique (with a glow).', 'HUD: carved stone reliefs and skull candles fill the empty sides of the bottom bar on wide screens (kept low contrast on purpose).', 'Final bosses of every realm now have 50% more life, for a longer last fight.']],
   ['v38', 'Dec 1, 2026', 'Darker HUD', ['HUD ornaments redrawn in grim pixel art to match the game: a skeletal wyrm over the life orb, a black widow over the level orb, a ram-horn skull crest, spiked iron trim, spiked chains with impaled skulls and braziers on wide screens.']],
   ['v37', 'Dec 1, 2026', 'Gothic HUD', ['First pass of HUD ornaments (replaced in v38).']],
   ['v36', 'Dec 1, 2026', 'New skills toned down', ['The 11 new skills now deal half the damage and have a 40% longer cooldown (Soul Drain pulses more slowly).']],
@@ -4476,9 +4524,9 @@ async function fetchTop(realm, n, sm, dg) {
   try { const r = await fetch('api.php?realm=' + realm + '&top=' + (n || 10) + (sm ? '&sm=1' : '') + (dg ? '&dg=' + dg : ''), { cache: 'no-store' }); if (!r.ok) throw 0; return (await r.json()).top || []; } catch (e) { return null; }
 }
 async function prepRank(win) {
-  lastRun = { realm: DNG > 0 ? 5 + MAPI : MAPI, wave, kills, time: Math.floor(realT), lvl: P.lvl, hero: HERO.name, win: !!win, sm: usedSummon, dg: DNG };
+  lastRun = { realm: DNG > 0 ? 5 + MAPI : MAPI, wave, kills, time: Math.floor(realT), lvl: P.lvl, hero: HERO.name, win: !!win, sm: usedSummon, dg: DNG, tuned: tunedRun };
   $('rankName').value = store.get('horda_name', '') || deviceName();
-  $('rankSend').disabled = false; $('rankSend').textContent = 'SUBMIT';
+  $('rankSend').disabled = !!tunedRun; $('rankSend').textContent = tunedRun ? 'NOT RANKED' : 'SUBMIT';
   $('rankMsg').textContent = 'Keep the device name or type yours, then submit to the ' + MAPS[MAPI].name + (DNG > 0 ? ' Danger ' + DNG : '') + (usedSummon ? ' Summon' : '') + ' ranking' + (usedSummon ? ' (you used Summon Boss, so this run is ranked apart from the normal ranking).' : '.');
   const top = await fetchTop(lastRun.realm, 5, usedSummon, DNG);
   $('rankTop').innerHTML = top === null ? '<p class="sub" style="font-size:12px">Ranking unavailable right now.</p>' : rankRows(top);
