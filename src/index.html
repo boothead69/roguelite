@@ -3453,7 +3453,8 @@ function draw() {
   lights = [];
   const sx = shake > 0 ? rand(-1, 1) * shake * 26 * OPT.shake : 0, sy = shake > 0 ? rand(-1, 1) * shake * 26 * OPT.shake : 0;
   if (!hudH) { const pn = $('panel'); hudH = pn ? Math.min(pn.offsetHeight, H * 0.25) : 0; }
-  const camX = P.x, camY = P.y - 10 + hudH * 0.5 / SCALE;   // heroi centralizado na area visivel acima do painel
+  const camX = P.x, camY = state === 'menu' ? P.y - H * 0.38 / SCALE : P.y - 10 + hudH * 0.5 / SCALE;   // heroi centralizado na area visivel acima do painel (no menu fica embaixo)
+  CAMX = camX; CAMY = camY;
   const toScreen = (x, y) => [(x - camX) * SCALE + W / 2 + sx, (y - camY) * SCALE + H / 2 + sy];
   ctx.save();
   ctx.translate(W / 2 + sx, H / 2 + sy); ctx.scale(SCALE, SCALE); ctx.translate(-camX, -camY);
@@ -4749,6 +4750,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v42', 'Dec 2, 2026', 'Menu background loops', ['The menu background now fades out at the end of the map and starts again from the beginning with a new set of monsters.', 'The background is now a real mini-gameplay: its monsters and hero are the game\'s own, so any sprite change in the game shows up on the title screen too.']],
   ['v41', 'Dec 2, 2026', 'Cleaner main menu', ['The main menu now has only Enter, Soul Tree, Ranking, Account and Options. Audio, display, controls, Patch Notes and Credits moved to the new Options screen.', 'New animated menu background: a hero at max-level skills (cyclones, meteors, fire, earth spikes) wiping out the horde, with bosses dropping glowing powers.']],
   ['v40', 'Dec 2, 2026', 'Bigger maps, new monsters and effects', ['Maps are 50% bigger, with more room to run. The map edge no longer shows props past the border.', 'Cyclone now pushes monsters away. Monsters stuck on buildings far from you are moved back near the screen edge, so waves always end.', 'Life leech is rarer and much weaker up to map 3; stronger only on maps 4 and 5.', 'New pixel-art regular monsters, a different set per map (add ?old to the address for the old ones).', 'New sprite effects for meteors, explosions, Fire Wall, Cyclone, Black Hole, Life Spring, Earth Spikes and level-ups.', 'Soul Tree has a Back button at the top.']],
   ['v39', 'Dec 1, 2026', 'Danger levels, loot and balance', ['Danger levels 1-5 for every realm, each stacking a penalty and paying +25% souls; win to unlock the next. Danger and Summon runs have their own rankings.', 'Items reworked: random names, 8 new affixes, double-edged items, Relics, 42 uniques, shields and one/two-handed weapons. Loot upgrades raise item quality and Normal items no longer drop.', 'Challenges unlock skill and hero skins. Card Banish, Unique Log, one-time tips and a damage meter were added.', 'Souls from final bosses, new boss looks and arenas, original boss names, 32-slot inventory and a redrawn HUD.', 'Balance pass on skills and heroes; the enemy cap grows with the wave; standing still against crowds is punished.', 'Performance and phone options: resolution setting, reduced effects, fullscreen button, fixes for the phone HUD and menu.', 'Many fixes: ranking order and cheating checks, evasion cap, potion keys picking cards, XP gems, final-boss victory damage and real play time on the clock.']],
@@ -5027,117 +5029,111 @@ function drawMinimap() {
 // =====================================================================
 // laço
 // =====================================================================
-// ---- fundo do menu: skills no nivel maximo massacrando a horda; chefes soltam poderes ----
+// ---- fundo do menu: uma "gameplay" de verdade ----
+// Os monstros e o heroi sao os do proprio jogo (spawnEnemy / drawEnemy / drawHero), entao qualquer troca de sprite
+// no jogo aparece aqui sozinha. Este bloco so conduz a cena (movimento, skills no maximo, chefes soltando poderes).
+let CAMX = 0, CAMY = 0;
 const MB = (() => {
   const cv = document.createElement('canvas'); cv.id = 'menuBg';
   cv.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;z-index:4;pointer-events:none;display:none';
   document.body.appendChild(cv);
-  const g = cv.getContext('2d'), SH = [0, 1, 2, 3, 4, 7, 9, 10], R = (a, b) => a + Math.random() * (b - a);
-  let W = 0, H = 0, sc = 1, T = 0, cx = 0, cy = 0, on = false;
-  let mons = [], mets = [], booms = [], fires = [], spks = [], orbs = [], parts = [], gems = [], bursts = [];
+  const g = cv.getContext('2d'), R = (a, b) => a + Math.random() * (b - a), pick = a => a[(Math.random() * a.length) | 0];
+  const BOSSES = ['reiCaido', 'necro', 'golem', 'aranhaMae', 'terror'];
+  let T = 0, on = false, dim = '', loopN = 0, fade = 0, fdir = 0;
+  let mons = [], mets = [], booms = [], fires = [], spks = [], orbs = [], parts = [], gms = [], bursts = [], SET = [];
   let spawnT = 0, bossT = 5, metT = 0.6, fireT = 2.5, spkT = 1.5, got = 0;
-  const fx = (n, sx, sy, x, y, s, o) => {
-    o = o || {}; const im = fxImg(n, o.hue); if (!im) return;
+  const S = (x, y) => [(x - CAMX) * SCALE + W / 2, (y - CAMY) * SCALE + H / 2];
+  const fxd = (n, sx, sy, x, y, s, o) => {
+    o = o || {}; const im = fxImg(n, o.hue); if (!im) return; const [px, py] = S(x, y), z = s * SCALE;
     g.save(); g.imageSmoothingEnabled = false; if (o.a != null) g.globalAlpha *= o.a; if (o.add) g.globalCompositeOperation = 'lighter';
-    g.translate(x, y); if (o.rot) g.rotate(o.rot); g.drawImage(im, sx, sy, 64, 64, -s * (o.ax != null ? o.ax : .5), -s * (o.ay != null ? o.ay : .5), s, s); g.restore();
+    g.translate(px, py); if (o.rot) g.rotate(o.rot); g.drawImage(im, sx, sy, 64, 64, -z * (o.ax != null ? o.ax : .5), -z * (o.ay != null ? o.ay : .5), z, z); g.restore();
   };
-  const FA = (c, r, x, y, s, o) => fx('a', c * 64, r * 64, x, y, s, o), FS = (n, f, x, y, s, o) => fx(n, f * 64, 0, x, y, s, o);
-  function size() {
-    const d = Math.min(window.devicePixelRatio || 1, 1.5); W = innerWidth; H = innerHeight;
-    cv.width = Math.round(W * d); cv.height = Math.round(H * d); g.setTransform(d, 0, 0, d, 0, 0);
-    sc = Math.max(.7, Math.min(1.4, H / 700)); cx = W / 2; cy = H * .8;
+  const FA = (c, r, x, y, s, o) => fxd('a', c * 64, r * 64, x, y, s, o), FS = (n, f, x, y, s, o) => fxd(n, f * 64, 0, x, y, s, o);
+  function newSet() {
+    const base = ['caido', 'esqueleto', 'zumbi', 'gargantua', 'xama']; if (MAPI >= 3) base.push('demonio'); if (MAPI === 4) base.push('espectro');
+    SET = []; while (SET.length < 3) { const t = pick(base); if (!SET.includes(t)) SET.push(t); }
   }
+  function clearMons() { for (const m of mons) { const i = enemies.indexOf(m); if (i >= 0) enemies.splice(i, 1); } mons = []; }
   function spawn(boss) {
-    const id = SH[(Math.random() * SH.length) | 0], side = Math.random() < .5 ? -1 : 1;
-    const x = boss ? (side < 0 ? -90 : W + 90) : (Math.random() < .75 ? (side < 0 ? -60 : W + 60) : R(0, W)), y = boss ? cy + R(-40, 60) : (x < 0 || x > W ? R(H * .2, H * .95) : (Math.random() < .5 ? -60 : H + 60));
-    mons.push({ id, x, y, tx: cx + R(-40, 40), ty: cy + R(-20, 50), sp: boss ? 20 : R(34, 62), k: boss ? 3.4 : R(1.1, 1.5), hp: boss ? 14 : 1.4, boss, ph: Math.random() * 8, die: 0, push: 0 });
+    const hw = W / 2 / SCALE, side = Math.random() < .65 ? 1 : -1, x = P.x + side * (hw + 90), y = P.y + R(-.72, .12) * H / SCALE;
+    const e = spawnEnemy(boss ? pick(BOSSES) : pick(SET), x, y); e.mb = 1; e.armor = 0; e.hp = e.maxHp = boss ? 16 : 1.4; e.mbsp = boss ? R(24, 30) : R(46, 76); e.flash = 0; mons.push(e);
   }
-  function boom(x, y, r, big) { booms.push({ x, y, r, t: 0 }); const rr = r / 1.6; for (const m of mons) if (!m.die && Math.hypot(m.x - x, m.y - y) < rr + 20 * m.k) hit(m, m.boss ? 1.6 : 3); if (big) for (let i = 0; i < 26; i++) ember(x, y, 1.6); }
   function ember(x, y, f) { const a = R(0, 6.28), v = R(30, 150) * (f || 1); parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 50, t: R(.5, 1.1), max: 1.1, c: Math.random() < .5 ? '#ffb43a' : '#ff5a1a', s: R(1.5, 3.5) }); }
-  function hit(m, d) { if (m.die) return; m.hp -= d; m.flash = .12; if (m.hp > 0) return; m.die = .0001;
-    for (let i = 0; i < (m.boss ? 5 : 1); i++) gems.push({ x: m.x + R(-14, 14), y: m.y - 20 + R(-10, 10), vx: R(-50, 50), vy: R(-90, -30), t: 0, big: m.boss });
-    for (let i = 0; i < (m.boss ? 30 : 6); i++) ember(m.x, m.y - 24 * m.k, .8);
-    if (m.boss) { boom(m.x, m.y, 190 * sc, true); orbs.push({ x: m.x, y: m.y - 40, t: 0, hue: [0, 90, 170, 250, 310][(Math.random() * 5) | 0] }); }
+  function boom(x, y, r, big) { booms.push({ x, y, r, t: 0 }); for (const m of mons) if (!m.dead && Math.hypot(m.x - x, m.y - y) < r / 1.6 + m.r) hit(m, m.boss ? 1.6 : 3); if (big) for (let i = 0; i < 26; i++) ember(x, y, 1.6); }
+  function hit(m, d) {
+    if (m.dead) return; m.hp -= d; m.flash = .12; if (m.hp > 0) return; m.dead = true;
+    const i = enemies.indexOf(m); if (i >= 0) enemies.splice(i, 1);
+    for (let k = 0; k < (m.boss ? 5 : 1); k++) gms.push({ x: m.x + R(-14, 14), y: m.y - 20 + R(-10, 10), vx: R(-50, 50), vy: R(-90, -30), t: 0, big: m.boss });
+    for (let k = 0; k < (m.boss ? 30 : 6); k++) ember(m.x, m.y - 24, .8);
+    if (m.boss) { boom(m.x, m.y, 190, true); orbs.push({ x: m.x, y: m.y - 40, t: 0, hue: pick([0, 90, 170, 250, 310]) }); }
   }
+  function reset() { clearMons(); mets = []; booms = []; fires = []; spks = []; orbs = []; parts = []; gms = []; bursts = []; loopN++; newSet(); bossT = 5; spawnT = 0; }
   function tick(dt) {
     const show = state === 'menu' && !$('menu').classList.contains('hidden');
-    if (show !== on) { on = show; cv.style.display = show ? 'block' : 'none'; if (show && (W !== innerWidth || H !== innerHeight || !W)) size(); }
-    if (!show) return;
-    if (W !== innerWidth || H !== innerHeight) size();
-    T += dt; const lite = OPT.fx === 0 || W < 700, MAXM = lite ? 11 : 20;
-    spawnT -= dt; if (spawnT <= 0 && mons.length < MAXM) { spawn(false); spawnT = R(.3, .7); }
-    bossT -= dt; if (bossT <= 0) { if (!mons.some(m => m.boss)) spawn(true); bossT = 17; }
-    metT -= dt; if (metT <= 0) { const bs = mons.find(m => m.boss && !m.die), pool = mons.filter(m => !m.die && m.x > 20 && m.x < W - 20), t = bs && Math.random() < .7 ? bs : pool[(Math.random() * pool.length) | 0];
+    if (show !== on) { on = show; cv.style.display = show ? 'block' : 'none'; if (!show) { clearMons(); fade = 0; fdir = 0; } else if (!SET.length) newSet(); }
+    if (!show || !P) return;
+    T += dt; const hw = W / 2 / SCALE, lite = OPT.fx === 0 || W < 700, MAXM = lite ? 11 : 20;
+    // fim do mapa: escurece, volta ao inicio e troca os monstros
+    if (fdir === 0 && P.x > M - hw - 420) fdir = 1;
+    if (fdir) { fade += fdir * dt / .9; if (fade >= 1) { fade = 1; fdir = -1; P.x = -M + hw + 420; P.y = Math.max(-M + H / SCALE, Math.min(M - H / SCALE, P.y)); reset(); } else if (fade <= 0 && fdir < 0) { fade = 0; fdir = 0; } }
+    const cx = P.x, cy = P.y;
+    if (!fdir || fdir < 0) { spawnT -= dt; if (spawnT <= 0 && mons.length < MAXM) { spawn(false); spawnT = R(.3, .7); } bossT -= dt; if (bossT <= 0) { if (!mons.some(m => m.boss)) spawn(true); bossT = 17; } }
+    metT -= dt; if (metT <= 0) { const bs = mons.find(m => m.boss), pool = mons.filter(m => Math.abs(m.x - cx) < hw - 30), t = bs && Math.random() < .7 ? bs : pick(pool.length ? pool : mons.length ? mons : [null]);
       if (t) mets.push({ tx: t.x, ty: t.y, t: 0, hue: Math.random() < .25 ? 190 : 0 }); metT = bs ? R(.5, .8) : R(.9, 1.6); }
-    fireT -= dt; if (fireT <= 0) { const a = R(0, 6.28), r = R(110, 300) * sc; fires.push({ x: cx + Math.cos(a) * r * 1.5, y: cy + Math.sin(a) * r * .7, t: 3.4 }); fireT = R(3, 5); }
-    spkT -= dt; if (spkT <= 0) { const pool = mons.filter(m => !m.die && !m.boss); const t = pool[(Math.random() * pool.length) | 0]; if (t) { spks.push({ x: t.x, y: t.y, t: 0 }); for (const m of mons) if (!m.die && Math.hypot(m.x - t.x, m.y - t.y) < 70) hit(m, 2); } spkT = R(1.8, 3); }
-    // cyclones em volta do centro
-    const cyc = [0, 1, 2].map(i => { const a = T * .9 + i * 2.094, r = 150 * sc; return { x: cx + Math.cos(a) * r * 1.6, y: cy + Math.sin(a) * r * .75 }; });
-    for (const m of mons) {
-      if (m.die) { m.die += dt; continue; }
-      m.ph += dt * 9; m.flash = Math.max(0, (m.flash || 0) - dt);
-      let dx = m.tx - m.x, dy = m.ty - m.y, d = Math.hypot(dx, dy) || 1;
-      if (d > 30) { m.x += dx / d * m.sp * dt; m.y += dy / d * m.sp * dt; }
-      for (const c of cyc) { const ex = m.x - c.x, ey = m.y - c.y, e = Math.hypot(ex, ey) || 1; if (e < 85 * sc) { m.x += ex / e * (m.boss ? 40 : 230) * dt; m.y += ey / e * (m.boss ? 40 : 230) * dt; if (Math.random() < dt * 1.5) hit(m, .6); } }
-      for (const f of fires) if (Math.hypot(m.x - f.x, m.y - f.y) < 62 * sc) hit(m, dt * 1.1);
-      if (d < 48 * sc && !m.boss) hit(m, 9);   // chegou no heroi: aniquilado pelo circulo
+    fireT -= dt; if (fireT <= 0) { const a = R(0, 6.28), r = R(110, 300); fires.push({ x: cx + Math.cos(a) * r * 1.5, y: cy + Math.sin(a) * r * .7, t: 3.4 }); fireT = R(3, 5); }
+    spkT -= dt; if (spkT <= 0) { const pool = mons.filter(m => !m.boss), t = pool.length ? pick(pool) : null; if (t) { spks.push({ x: t.x, y: t.y, t: 0 }); for (const m of mons.slice()) if (Math.hypot(m.x - t.x, m.y - t.y) < 70) hit(m, 2); } spkT = R(1.8, 3); }
+    const cyc = [0, 1, 2].map(i => { const a = T * .9 + i * 2.094; return { x: cx + Math.cos(a) * 240, y: cy + Math.sin(a) * 112 }; }); tick.cyc = cyc;
+    for (const m of mons.slice()) {
+      if (m.dead) continue;
+      m.ph += dt * (m.mbsp / 12) * 2; m.flash = Math.max(0, m.flash - dt);
+      const dx = cx - m.x, dy = cy - m.y, d = Math.hypot(dx, dy) || 1;
+      if (d > 30) { m.x += dx / d * m.mbsp * dt; m.y += dy / d * m.mbsp * dt; }
+      for (const c of cyc) { const ex = m.x - c.x, ey = m.y - c.y, e = Math.hypot(ex, ey) || 1; if (e < 85) { m.x += ex / e * (m.boss ? 40 : 230) * dt; m.y += ey / e * (m.boss ? 40 : 230) * dt; if (Math.random() < dt * 1.5) hit(m, .6); } }
+      for (const f of fires) if (Math.hypot(m.x - f.x, m.y - f.y) < 62) hit(m, dt * 1.1);
+      if (d < 48 && !m.boss) hit(m, 9);
+      else if (d > hw * 2.6 + 500) { m.dead = true; const i = enemies.indexOf(m); if (i >= 0) enemies.splice(i, 1); }
     }
-    mons = mons.filter(m => m.die < .32 && m.x > -140 && m.x < W + 140 && m.y > -140 && m.y < H + 140);
-    for (const m of mets) { m.t += dt; if (!m.done && m.t >= .5) { m.done = 1; boom(m.tx, m.ty, 110 * sc, false); } } mets = mets.filter(m => m.t < .55);
+    mons = mons.filter(m => !m.dead);
+    for (const m of mets) { m.t += dt; if (!m.done && m.t >= .5) { m.done = 1; boom(m.tx, m.ty, 110, false); } } mets = mets.filter(m => m.t < .55);
     for (const b of booms) b.t += dt; booms = booms.filter(b => b.t < .4);
     for (const f of fires) f.t -= dt; fires = fires.filter(f => f.t > 0);
     for (const q of spks) q.t += dt; spks = spks.filter(q => q.t < .6);
     for (const p of parts) { p.t -= dt; p.x += p.vx * dt; p.y += p.vy * dt; p.vy += 60 * dt; } parts = parts.filter(p => p.t > 0);
-    for (const q of gems) { q.t += dt; if (q.t < .45) { q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 260 * dt; } else { const dx = cx - q.x, dy = cy - 30 - q.y, d = Math.hypot(dx, dy) || 1, v = 120 + (q.t - .45) * 520; q.x += dx / d * v * dt; q.y += dy / d * v * dt; if (d < 16) { q.dead = 1; got += q.big ? 4 : 1; if (got >= 12) { got = 0; bursts.push({ t: 0 }); } } } }
-    gems = gems.filter(q => !q.dead);
+    for (const q of gms) { q.t += dt; if (q.t < .45) { q.x += q.vx * dt; q.y += q.vy * dt; q.vy += 260 * dt; } else { const dx = cx - q.x, dy = cy - 30 - q.y, d = Math.hypot(dx, dy) || 1, v = 160 + (q.t - .45) * 520; q.x += dx / d * v * dt; q.y += dy / d * v * dt; if (d < 16) { q.dead = 1; got += q.big ? 4 : 1; if (got >= 12) { got = 0; bursts.push({ t: 0 }); } } } }
+    gms = gms.filter(q => !q.dead);
     for (const o of orbs) { o.t += dt; if (o.t > 1.2) { o.x += (cx - o.x) * Math.min(1, dt * 1.8); o.y += (cy - 70 - o.y) * Math.min(1, dt * 1.8); } if (o.t > 4 && !o.done) { o.done = 1; bursts.push({ t: 0 }); bursts.push({ t: -.25 }); } } orbs = orbs.filter(o => o.t < 4.1);
     for (const b of bursts) b.t += dt; bursts = bursts.filter(b => b.t < 1.1);
-    draw(cyc);
   }
-  function draw(cyc) {
-    g.clearRect(0, 0, W, H);
-    // circulo de runas sob o heroi
-    const pu = .6 + .4 * Math.sin(T * 2);
-    g.save(); g.translate(cx, cy + 8); g.scale(1, .42);
-    for (const [r, a] of [[88, .5], [124, .3]]) { g.strokeStyle = `rgba(255,170,70,${a * pu})`; g.lineWidth = 2; g.setLineDash(r > 100 ? [10, 8] : []); g.lineDashOffset = T * 30 * (r > 100 ? -1 : 1); g.beginPath(); g.arc(0, 0, r * sc, 0, 6.28); g.stroke(); }
+  // desenha por cima do mundo do jogo (monstros e heroi ja saem do desenho normal do jogo)
+  function render() {
+    if (!on) return;
+    const d = Math.min(window.devicePixelRatio || 1, 1.5), k = W + 'x' + H;
+    if (k !== dim) { dim = k; cv.width = Math.round(W * d); cv.height = Math.round(H * d); }
+    g.setTransform(cv.width / W, 0, 0, cv.height / H, 0, 0); g.clearRect(0, 0, W, H);
+    const cx = P.x, cy = P.y, [hx, hy] = S(cx, cy), pu = .6 + .4 * Math.sin(T * 2);
+    g.save(); g.translate(hx, hy + 8); g.scale(1, .42);
+    for (const [r, a] of [[88, .5], [124, .3]]) { g.strokeStyle = `rgba(255,170,70,${a * pu})`; g.lineWidth = 2; g.setLineDash(r > 100 ? [10, 8] : []); g.lineDashOffset = T * 30 * (r > 100 ? -1 : 1); g.beginPath(); g.arc(0, 0, r * SCALE, 0, 6.28); g.stroke(); }
     g.restore(); g.setLineDash([]);
-    for (const f of fires) { const age = 3.4 - f.t, k = Math.min(1, f.t / .6); for (let i = 0; i < 4; i++) { const a = i * 2.399, rr = 34 * sc * Math.sqrt((i + .5) / 4); FS('fire', age < .25 ? Math.floor(age / .25 * 3) : 3 + (Math.floor(T * 14) + i * 3) % 9, f.x + Math.cos(a) * rr, f.y + Math.sin(a) * rr * .8 + 6, 92 * sc, { ay: .93, a: k }); } }
-    for (const q of gems) { g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = q.big ? '#ffd24a' : '#b070ff'; g.beginPath(); const s = q.big ? 6 : 4; g.moveTo(q.x, q.y - s); g.lineTo(q.x + s * .7, q.y); g.lineTo(q.x, q.y + s); g.lineTo(q.x - s * .7, q.y); g.fill(); g.restore(); }
-    // monstros ordenados por profundidade
-    mons.sort((a, b) => a.y - b.y);
-    for (const m of mons) {
-      const S = BDS[m.id]; if (!S) continue; const w = 80 * m.k * sc, fl = m.x > cx ? -1 : 1, a = m.die ? 1 - m.die / .32 : 1;
-      g.save(); g.globalAlpha = Math.max(0, a) * .95; g.fillStyle = 'rgba(0,0,0,.4)'; g.beginPath(); g.ellipse(m.x, m.y + 2, w * .28, w * .09, 0, 0, 6.28); g.fill();
-      g.translate(m.x, m.y); g.scale(fl, 1); g.imageSmoothingEnabled = false;
-      g.drawImage(S.img, (Math.floor(m.ph) % 8) * 80, 0, 80, 80, -w / 2, -w * .78, w, w);
-      if (m.flash > 0 || m.die) { g.globalCompositeOperation = 'lighter'; g.globalAlpha = .5; g.drawImage(S.img, (Math.floor(m.ph) % 8) * 80, 0, 80, 80, -w / 2, -w * .78, w, w); }
-      g.restore();
-    }
-    // heroi: figura encapuzada com cajado brilhante
-    g.save(); g.translate(cx, cy); const hs = sc * 1.2;
-    g.fillStyle = 'rgba(0,0,0,.5)'; g.beginPath(); g.ellipse(0, 4, 20 * hs, 7 * hs, 0, 0, 6.28); g.fill();
-    g.fillStyle = '#17101c'; g.beginPath(); g.moveTo(0, -58 * hs); g.quadraticCurveTo(15 * hs, -40 * hs, 19 * hs, 2 * hs); g.lineTo(-19 * hs, 2 * hs); g.quadraticCurveTo(-15 * hs, -40 * hs, 0, -58 * hs); g.fill();
-    g.fillStyle = '#ffcf7a'; g.fillRect(-6 * hs, -42 * hs, 3 * hs, 2.5 * hs); g.fillRect(3 * hs, -42 * hs, 3 * hs, 2.5 * hs);
-    g.strokeStyle = '#4a3220'; g.lineWidth = 3 * hs; g.beginPath(); g.moveTo(26 * hs, 0); g.lineTo(26 * hs, -62 * hs); g.stroke();
-    g.globalCompositeOperation = 'lighter'; const gl = g.createRadialGradient(26 * hs, -66 * hs, 0, 26 * hs, -66 * hs, 22 * hs); gl.addColorStop(0, 'rgba(255,200,110,.95)'); gl.addColorStop(1, 'rgba(255,90,20,0)'); g.fillStyle = gl; g.beginPath(); g.arc(26 * hs, -66 * hs, 22 * hs, 0, 6.28); g.fill();
-    g.restore();
-    for (const q of spks) FA(7, Math.min(8, Math.floor(q.t / .6 * 9)), q.x, q.y + 4, 96 * sc, { ay: .95 });
-    for (const c of cyc) FA(9, 2 + Math.floor(T * 12) % 4, c.x, c.y + 24, 120 * sc, { ay: .55 });
-    for (const m of mets) { const k = m.t / .5; if (k <= 1) FA(0, Math.floor(T * 16) % 5, m.tx + (1 - k) * 260 * sc, m.ty - (1 - k) * 520 * sc, 108 * sc, { rot: Math.atan2(520, -140), hue: m.hue }); }
+    for (const f of fires) { const age = 3.4 - f.t, kk = Math.min(1, f.t / .6); for (let i = 0; i < 4; i++) { const a = i * 2.399, rr = 34 * Math.sqrt((i + .5) / 4); FS('fire', age < .25 ? Math.floor(age / .25 * 3) : 3 + (Math.floor(T * 14) + i * 3) % 9, f.x + Math.cos(a) * rr, f.y + Math.sin(a) * rr * .8 + 6, 92, { ay: .93, a: kk }); } }
+    for (const q of gms) { const [px, py] = S(q.x, q.y), s = (q.big ? 6 : 4) * SCALE; g.save(); g.globalCompositeOperation = 'lighter'; g.fillStyle = q.big ? '#ffd24a' : '#b070ff'; g.beginPath(); g.moveTo(px, py - s); g.lineTo(px + s * .7, py); g.lineTo(px, py + s); g.lineTo(px - s * .7, py); g.fill(); g.restore(); }
+    for (const q of spks) FA(7, Math.min(8, Math.floor(q.t / .6 * 9)), q.x, q.y + 4, 96, { ay: .95 });
+    for (const c of tick.cyc || []) FA(9, 2 + Math.floor(T * 12) % 4, c.x, c.y + 24, 120, { ay: .55 });
+    for (const m of mets) { const kk = m.t / .5; if (kk <= 1) FA(0, Math.floor(T * 16) % 5, m.tx + (1 - kk) * 260, m.ty - (1 - kk) * 520, 108, { rot: Math.atan2(520, -140), hue: m.hue }); }
     for (const b of booms) FA(5, 2 + Math.min(4, Math.floor(b.t / .4 * 5)), b.x, b.y, b.r * 2.2, { a: 1 - b.t / .6 });
     for (const o of orbs) {   // poder solto pelo chefe: esfera com pilar de luz
-      const f = Math.min(1, o.t / .5), pu2 = .75 + .25 * Math.sin(T * 8);
+      const f = Math.min(1, o.t / .5), pu2 = .75 + .25 * Math.sin(T * 8), [px, py] = S(o.x, o.y), z = SCALE;
       g.save(); g.globalCompositeOperation = 'lighter';
-      const hs2 = `hsl(${o.hue},95%,62%)`, hs3 = `hsla(${o.hue},95%,55%,0)`, pil = g.createLinearGradient(0, o.y - 260 * sc, 0, o.y);
-      pil.addColorStop(0, hs3); pil.addColorStop(1, `hsla(${o.hue},95%,65%,.45)`); g.fillStyle = pil; g.fillRect(o.x - 12 * sc * f, o.y - 260 * sc, 24 * sc * f, 260 * sc);
-      const rg = g.createRadialGradient(o.x, o.y, 0, o.x, o.y, 34 * sc * pu2); rg.addColorStop(0, '#fff'); rg.addColorStop(.35, hs2); rg.addColorStop(1, hs3); g.fillStyle = rg; g.beginPath(); g.arc(o.x, o.y, 34 * sc * pu2, 0, 6.28); g.fill();
-      g.translate(o.x, o.y); g.rotate(T * 2); g.fillStyle = '#fff'; g.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? 5 : 15; g.lineTo(Math.cos(i * .7854) * r * sc, Math.sin(i * .7854) * r * sc); } g.fill();
+      const c1 = `hsl(${o.hue},95%,62%)`, c0 = `hsla(${o.hue},95%,55%,0)`, pil = g.createLinearGradient(0, py - 260 * z, 0, py);
+      pil.addColorStop(0, c0); pil.addColorStop(1, `hsla(${o.hue},95%,65%,.45)`); g.fillStyle = pil; g.fillRect(px - 12 * z * f, py - 260 * z, 24 * z * f, 260 * z);
+      const rg = g.createRadialGradient(px, py, 0, px, py, 34 * z * pu2); rg.addColorStop(0, '#fff'); rg.addColorStop(.35, c1); rg.addColorStop(1, c0); g.fillStyle = rg; g.beginPath(); g.arc(px, py, 34 * z * pu2, 0, 6.28); g.fill();
+      g.translate(px, py); g.rotate(T * 2); g.fillStyle = '#fff'; g.beginPath(); for (let i = 0; i < 8; i++) { const r = i % 2 ? 5 : 15; g.lineTo(Math.cos(i * .7854) * r * z, Math.sin(i * .7854) * r * z); } g.fill();
       g.restore();
     }
-    for (const b of bursts) if (b.t >= 0) FS('lvl', Math.min(19, Math.floor(b.t / 1.1 * 20)), cx, cy - 36, 190 * sc, { add: 1 });
-    for (const p of parts) { g.globalAlpha = Math.min(1, p.t / p.max * 1.5); g.fillStyle = p.c; g.fillRect(p.x, p.y, p.s, p.s); } g.globalAlpha = 1;
+    for (const b of bursts) if (b.t >= 0) FS('lvl', Math.min(19, Math.floor(b.t / 1.1 * 20)), cx, cy - 36, 190, { add: 1 });
+    for (const p of parts) { const [px, py] = S(p.x, p.y); g.globalAlpha = Math.min(1, p.t / p.max * 1.5); g.fillStyle = p.c; g.fillRect(px, py, p.s * SCALE, p.s * SCALE); } g.globalAlpha = 1;
+    if (fade > 0) { g.fillStyle = `rgba(0,0,0,${Math.min(1, fade)})`; g.fillRect(0, 0, W, H); }
   }
-  return { tick };
+  return { tick, render };
 })();
 let last = performance.now();
 function loop(now) {
@@ -5149,6 +5145,7 @@ function loop(now) {
   } else if (state === 'menu') { time += dt; P.x += dt * 30; }
   MB.tick(dt);
   draw();
+  MB.render();
   drawMinimap();
   requestAnimationFrame(loop);
 }
