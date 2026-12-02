@@ -592,6 +592,13 @@
   <button class="ghost" id="quitBtn">Give up</button>
 </div>
 
+<div id="endChoice" class="overlay hidden">
+  <h2 style="color:#e0b050">VICTORY</h2>
+  <p class="sub" style="max-width:420px">The final boss has fallen. Claim your souls now, or step into the Endless: enemies keep growing stronger, <b>all souls of this run are at risk</b>, and only a portal (every 5 waves from wave 30) brings them home.</p>
+  <p class="sub" id="ecWave" style="font-size:12px"></p>
+  <button class="big" id="ecClaim">CLAIM VICTORY</button>
+  <button class="ghost" id="ecGo">ENTER THE ENDLESS</button>
+</div>
 <div id="over" class="overlay hidden">
   <h2 id="overTitle" style="color:#c8202a">YOU HAVE FALLEN</h2>
   <div class="stats" id="stats"></div>
@@ -2093,7 +2100,7 @@ function newGame() {
   corpses = []; decals = []; webs = []; packs = {}; lights = []; cardsQueue = [];
   DG = dangerMods(DNG); hitStop = 0; DM = {}; SRC = null;
   time = 0; kills = 0; wave = 0; spawnT = 1; gemT = 0; champT = 55; pending = 0; bannerT = 0; shake = 0;
-  fireRing = null; breath = null; bossRef = null; packId = 0; winT = -1; ARENA = null; pools = []; beams = []; rings = [];
+  fireRing = null; breath = null; bossRef = null; packId = 0; winT = -1; ARENA = null; pools = []; beams = []; rings = []; resetWorldExtras();
   P.equip = {}; P.bag = []; P.beltMax = 4 + ml('bolsa'); P.belt = Array(2 + ml('cinto')).fill(1); P.onKill = 0; P.potT = 0; P.potRate = 0; drops = [];
   $('invBtn').classList.remove('new'); renderBelt();
   HERO.apply(); P.hp = P.maxHp;
@@ -2165,8 +2172,8 @@ function edgePos(ang) {
 function spawnEnemy(type, x, y, champ) {
   const T = ET[type];
   if (x === undefined) [x, y] = edgePos();
-  let hpMul = (T.boss ? 1 : 1 + (wave - 1) * 0.22 + time / 60 * 0.06) * MAPC.hp * DG.hp;
-  let spd = T.spd * (T.boss ? 1 : 1 + Math.min(0.35, wave * 0.015)) * (P && P.enemySpd || 1) * (T.boss ? 1 : DG.spd * TUNE.mobSpd), dmg = T.dmg * (T.boss ? 1 : 1 + wave * 0.05), r = T.r;
+  let hpMul = (T.boss ? 1 : 1 + (wave - 1) * 0.22 + time / 60 * 0.06) * MAPC.hp * DG.hp * (ENDLESS && !T.boss ? Math.pow(1.1, Math.max(0, wave - 25)) : 1);
+  let spd = T.spd * (T.boss ? 1 : 1 + Math.min(0.35, wave * 0.015)) * (P && P.enemySpd || 1) * (T.boss ? 1 : DG.spd * TUNE.mobSpd), dmg = T.dmg * (T.boss ? 1 : 1 + wave * 0.05) * (ENDLESS && !T.boss ? Math.pow(1.05, Math.max(0, wave - 25)) : 1), r = T.r;
   let pal = PAL[type];
   if (champ) {
     hpMul *= 3.5; spd *= 1.15; dmg *= 1.3; r *= 1.15;
@@ -2399,7 +2406,7 @@ function spawnBoss(type) {
 // =====================================================================
 function mkGem(x, y, v) { return { x, y, v, pull: false, ph: Math.random() * TAU }; }
 function addXP(v) {
-  P.xp += v * P.xpMul * MAPC.xp * TUNE.xp;
+  P.xp += v * P.xpMul * MAPC.xp * TUNE.xp * (EV && EV.id === 'blood' ? 1.5 : 1);
   while (P.xp >= P.next) { P.xp -= P.next; P.lvl++; P.next = xpNeed(P.lvl); pending++; SFX.play('levelup'); fx.push({ t: 'lvl', x: P.x, y: P.y, life: .95, max: .95 }); }
   if (pending > 0 && state === 'play') openLevelUp();
 }
@@ -2440,6 +2447,8 @@ function hurt(e, base, kx, ky, dot) {
 }
 function kill(e) {
   e.dead = true; kills++;
+  if (e.gob) goblinKill(e);
+  if (e.stamp && gems.length < 550) gems.push(mkGem(e.x, e.y, 8));
   if (OPT.stop) { if (e.boss) hitStop = Math.max(hitStop, ET[e.type].final ? 0.16 : 0.1); else if (e.champ && e.leader) hitStop = Math.max(hitStop, 0.07); else if (e.champ) hitStop = Math.max(hitStop, 0.03); }
   if (FAM[e.type]) SFX.play('die_' + FAM[e.type]);
   if (e.type === 'demonio') emeteors.push({ x: e.x, y: e.y, t: 0.75, max: 0.75, r: 80, dmg: e.dmg * 1.4, k: 'fire' });
@@ -2453,7 +2462,7 @@ function kill(e) {
     spark(e.x, e.y - e.r * .5, '#9a0c0c', 8 + (e.boss ? 40 : 0), 160, .6, 3, 300);
   } else spark(e.x, e.y - e.r * .5, '#cfc6ae', 8 + (e.boss ? 40 : 0), 150, .6, 2.5, 300);
   if (e.type !== 'ovo' && e.type !== 'morcego') { if (corpses.length > 90) corpses.shift(); corpses.push({ x: e.x, y: e.y, type: e.type, r: e.r, t: e.boss ? 25 : 12, age: 0, flip: Math.random() < .5, dir: fdir(P.x - e.x, P.y - e.y) }); }
-  if (e.pack && packs[e.pack] !== undefined) { if (--packs[e.pack] <= 0) { delete packs[e.pack]; pickups.push({ x: e.x, y: e.y, k: 'chestS' }); } }
+  if (e.pack && packs[e.pack] !== undefined) { if (--packs[e.pack] <= 0) { delete packs[e.pack]; pickups.push({ x: e.x, y: e.y, k: 'chestS' }); if (e.hunt || (EV && EV.id === 'fog')) pickups.push({ x: e.x + 24, y: e.y + 8, k: 'chestS' }); } }
   if (P.onKill) P.hp = Math.min(P.maxHp, P.hp + P.onKill);
   if (e.boss) {
     dropItem(e.x - 30, e.y + 20, rollRar(4), null, true);
@@ -2765,6 +2774,166 @@ function bossAI(e, dt, dx, dy, d) {
 // =====================================================================
 // atualização
 // =====================================================================
+// =====================================================================
+// EVENTOS (a cada ~1 min), SANTUARIOS e ENDLESS
+// =====================================================================
+let EV = null, evAcc = 0, evNextAt = 90, evLast = '', evSouls = 0, ENDLESS = false, E_SNAP = null, portal = null, portalWave = 0, sanct = null, BUF = {}, gambleT = 0;
+const EVDEF = {
+  goblin:   { n: 'TREASURE GOBLIN', c: '#ffd24a', d: 25 },
+  blood:    { n: 'BLOOD MOON', c: '#ff3030', d: 30 },
+  stampede: { n: 'STAMPEDE', c: '#ff8a3a', d: 22 },
+  meteors:  { n: 'METEOR RAIN', c: '#ff7a2a', d: 25 },
+  hunt:     { n: 'CHAMPION HUNT', c: '#4a8aff', d: 35 },
+  fog:      { n: 'THE FOG', c: '#9aa6c0', d: 35 }
+};
+const SANCT = {
+  fury:    { n: 'FURY', c: '#ff4a3a', t: '+30% damage', on(k) { P.dmgMul += 0.3 * k; }, off(k) { P.dmgMul -= 0.3 * k; } },
+  haste:   { n: 'HASTE', c: '#4aa8ff', t: '+25% speed, -20% cooldown', on(k) { P.speed *= 1 + 0.25 * k; P.cdMul *= 1 - 0.2 * k; }, off(k) { P.speed /= 1 + 0.25 * k; P.cdMul /= 1 - 0.2 * k; } },
+  life:    { n: 'LIFE', c: '#5aff8a', t: 'full heal, +3 life/s', on(k) { P.hp = P.maxHp; P.regen += 3 * k; }, off(k) { P.regen -= 3 * k; } },
+  fortune: { n: 'FORTUNE', c: '#ffd24a', t: '+50% XP and drops', on(k) { P.xpMul += 0.5 * k; P.dropMul += 0.5 * k; }, off(k) { P.xpMul -= 0.5 * k; P.dropMul -= 0.5 * k; } },
+  gamble:  { n: 'GAMBLE', c: '#b06bff', t: 'a doubled buff, but twice the monsters', on() {}, off() {} }
+};
+const evSpawn = () => (EV && EV.id === 'blood' ? 1.5 : 1) * (gambleT > 0 ? 2 : 1);
+function resetWorldExtras() { EV = null; evAcc = 0; evNextAt = 90; evLast = ''; evSouls = 0; ENDLESS = false; E_SNAP = null; portal = null; portalWave = 0; sanct = null; BUF = {}; gambleT = 0; }
+function startEvent(id) {
+  const D = EVDEF[id]; EV = { id, t: D.d, max: D.d, k: 0, hits0: RS.hits, gob: null }; evLast = id;
+  showBanner(D.n, D.c); SFX.play('scream');
+  if (id === 'goblin') {
+    const [x, y] = edgePos(), e = spawnEnemy('caido', x, y); e.gob = 1; e.dmg = 0; e.spd *= 1.45; e.hp = e.maxHp = e.maxHp * 4; e.r *= 1.2; EV.gob = e;
+    tip('goblin', 'A Treasure Goblin! Catch it before it escapes and it drops loot.');
+  } else if (id === 'stampede') {
+    const [x, y] = edgePos(), n = Math.min(45, MAXE - enemies.length);
+    for (let i = 0; i < n; i++) { const e = spawnEnemy('caido', x + rand(-130, 130), y + rand(-130, 130)); e.stamp = 1; e.spd *= 1.25; }
+  } else if (id === 'hunt') {
+    const [x, y] = edgePos(), pid = ++packId; packs[pid] = 1;
+    const e = spawnEnemy(pick(['esqueleto', 'zumbi', 'gargantua']), x, y, pick(CHAMP_MODS)); e.pack = pid; e.leader = true; e.hunt = 1; e.hp *= 2; e.maxHp *= 2; e.uname = uniqueName();
+  } else if (id === 'fog') { spawnChampions(); spawnChampions(); }
+}
+function endEvent(silent) {
+  if (!EV) return;
+  if (!silent) {
+    if (EV.id === 'meteors' && RS.hits === EV.hits0) { pending++; showBanner('UNTOUCHED: +1 POWER', '#e0b050'); if (state === 'play') openLevelUp(); }
+    if (EV.id === 'blood') evSouls += 12;
+  }
+  EV = null;
+}
+function goblinKill(e) {
+  for (let i = 0; i < 3; i++) dropItem(e.x + rand(-50, 50), e.y + rand(-40, 40), rollRar(1.6));
+  for (let i = 0; i < 18; i++) gems.push(mkGem(e.x + rand(-60, 60), e.y + rand(-60, 60), 5));
+  evSouls += 20; showBanner('GOBLIN SLAIN!', '#ffd24a'); spark(e.x, e.y - 10, '#ffd24a', 30, 260, .8, 3, 200);
+  if (EV && EV.id === 'goblin') EV = null;
+}
+function eventTick(dt) {
+  if (EV) {
+    if (ARENA || winT >= 0) { endEvent(true); return; }
+    EV.t -= dt;
+    if (EV.id === 'meteors') { EV.k -= dt; if (EV.k <= 0) { EV.k = 0.55; for (let i = 0; i < 2; i++) emeteors.push({ x: P.x + rand(-380, 380), y: P.y + rand(-300, 300), t: 1.0, max: 1.0, r: 72, dmg: 16, k: 'fire' }); } }
+    if (EV.t <= 0) {
+      if (EV.gob && !EV.gob.dead) { EV.gob.dead = true; spark(EV.gob.x, EV.gob.y - 10, '#ffd24a', 20, 200, .6, 3, 100); showBanner('THE GOBLIN ESCAPED', '#8a8a9a'); EV = null; }
+      else endEvent();
+    }
+    return;
+  }
+  if (state !== 'play' || ARENA || bossRef || winT >= 0 || (wave >= 24 && !ENDLESS)) return;
+  evAcc += dt;
+  if (evAcc >= evNextAt) { evAcc = 0; evNextAt = rand(55, 75); if (Math.random() < 0.8) startEvent(pick(Object.keys(EVDEF).filter(k => k !== evLast))); }
+}
+function sanctInit() {
+  sanct = []; const ids = ['fury', 'haste', 'life', 'fortune', 'gamble'].sort(() => Math.random() - 0.5);
+  for (let tries = 0; tries < 500 && sanct.length < 4; tries++) {
+    const x = rand(-M + 500, M - 500), y = rand(-M + 500, M - 500);
+    if (Math.hypot(x, y) < 700 || blocked(x, y, 90) || sanct.some(o => Math.hypot(o.x - x, o.y - y) < 1400)) continue;
+    sanct.push({ x, y, id: ids[sanct.length], p: 0, used: false });
+  }
+}
+function activateSanct(s) {
+  s.used = true; let id = s.id, k = 1, dur = 90; const gamble = id === 'gamble';
+  if (gamble) { id = pick(['fury', 'haste', 'life', 'fortune']); k = 2; dur = 60; gambleT = 60; }
+  if (BUF[id]) BUF[id].t = Math.max(BUF[id].t, dur); else { BUF[id] = { t: dur, k, max: dur }; SANCT[id].on(k); }
+  showBanner((gamble ? 'GAMBLE: DOUBLE ' : 'SANCTUARY OF ') + SANCT[id].n + ' · ' + SANCT[id].t, SANCT[s.id].c); SFX.play('levelup');
+  const n = Math.round(Math.min(14 + Math.floor(wave / 2), 26) * (gamble ? 1.3 : 1));
+  for (let i = 0; i < n && enemies.length < MAXE; i++) { const a = rand(0, TAU), r = rand(330, 470), x = s.x + Math.cos(a) * r, y = s.y + Math.sin(a) * r; if (!blocked(x, y, 10)) spawnEnemy(pickType(), x, y); }
+  if (gamble) spawnChampions();
+}
+function sanctTick(dt) {
+  for (const k in BUF) { const b = BUF[k]; b.t -= dt; if (b.t <= 0) { SANCT[k].off(b.k); delete BUF[k]; } }
+  if (gambleT > 0) gambleT -= dt;
+  if (state !== 'play' || ARENA) return;
+  if (!sanct) sanctInit();
+  for (const s of sanct) {
+    if (s.used) continue;
+    if (winT < 0 && ((P.x - s.x) / 120) ** 2 + ((P.y - s.y) / 96) ** 2 < 1) { s.p += dt; if (s.p >= 4) activateSanct(s); } else s.p = Math.max(0, s.p - dt * 2);
+  }
+}
+function portalTick(dt) {
+  if (!ENDLESS || state !== 'play') return;
+  if (!portal && wave >= 30 && wave % 5 === 0 && wave !== portalWave) {
+    portalWave = wave;
+    for (let i = 0; i < 40; i++) { const a = rand(0, TAU), r = rand(280, 380), x = clamp(P.x + Math.cos(a) * r, -M + 80, M - 80), y = clamp(P.y + Math.sin(a) * r, -M + 80, M - 80); if (!blocked(x, y, 40)) { portal = { x, y, t: 25 }; break; } }
+    if (portal) showBanner('PORTAL OPEN: step in to keep your souls', '#7ae0ff');
+  }
+  if (portal) {
+    portal.t -= dt;
+    if (Math.hypot(P.x - portal.x, P.y - portal.y) < 54) { portal = null; gameOver(true); return; }
+    if (portal.t <= 0) { portal = null; showBanner('THE PORTAL CLOSED', '#8a8a9a'); }
+  }
+}
+function endChoice() {
+  state = 'endchoice'; $('endChoice').classList.remove('hidden');
+  $('ecWave').textContent = 'Souls at risk if you continue: all of this run\'s souls. Portals appear every 5 waves from wave 30.';
+}
+function startEndless() {
+  $('endChoice').classList.add('hidden');
+  ENDLESS = true; E_SNAP = { realT, kills, lvl: P.lvl, bossKills, evS: evSouls };
+  ARENA = null; pools = []; beams = []; rings = []; fireRing = null; breath = null; bossRef = null; winT = -1;
+  enemies.length = 0; eshots.length = 0; emeteors.length = 0; gems.length = 0; pickups.length = 0; zones = []; zaps = []; mines = []; clouds.length = 0; packs = {};
+  P.x = 0; P.y = 0; P.hp = P.maxHp; P.inv = 3; if (PET) { PET.x = 0; PET.y = 10; PET.st = 'follow'; }
+  time = 25 * 30; spawnT = 2; champT = 40; gemT = 1;
+  state = 'play'; showBanner('THE ENDLESS BEGINS', '#7ae0ff'); SFX.play('roar_wyvern');
+}
+function drawWorldExtras(vis) {
+  if (sanct && !ARENA) for (const s of sanct) {
+    if (!vis(s.x, s.y, 170)) continue;
+    const D = SANCT[s.id], pul = 0.6 + 0.4 * Math.sin(time * 3 + s.x);
+    ctx.save(); ctx.globalAlpha = s.used ? 0.3 : 0.85; ctx.strokeStyle = s.used ? '#777' : D.c; ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.ellipse(s.x, s.y, 120, 96, 0, 0, TAU); ctx.stroke();
+    ctx.globalAlpha = s.used ? 0.2 : 0.12 * pul + 0.06; ctx.fillStyle = s.used ? '#777' : D.c; ctx.fill();
+    ctx.globalAlpha = 1; ctx.fillStyle = '#3a3328'; ctx.fillRect(s.x - 9, s.y - 46, 18, 46); ctx.fillStyle = '#51463a'; ctx.fillRect(s.x - 13, s.y - 50, 26, 6);
+    if (!s.used) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = D.c; ctx.globalAlpha = 0.55 + 0.35 * pul; ctx.beginPath(); ctx.arc(s.x, s.y - 62, 9 + pul * 3, 0, TAU); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; }
+    if (s.p > 0 && !s.used) { ctx.globalAlpha = 1; ctx.strokeStyle = '#fff'; ctx.lineWidth = 4; ctx.beginPath(); ctx.arc(s.x, s.y - 62, 18, -Math.PI / 2, -Math.PI / 2 + TAU * Math.min(1, s.p / 4)); ctx.stroke(); }
+    ctx.restore();
+  }
+  if (EV && EV.gob && !EV.gob.dead) { const g = EV.gob; ctx.save(); ctx.strokeStyle = '#ffd24a'; ctx.lineWidth = 3; ctx.globalAlpha = 0.6 + 0.4 * Math.sin(time * 8); ctx.beginPath(); ctx.ellipse(g.x, g.y, g.r * 1.6, g.r * 1.2, 0, 0, TAU); ctx.stroke(); ctx.restore(); }
+  if (portal) {
+    ctx.save(); ctx.globalCompositeOperation = 'lighter';
+    for (let i = 0; i < 4; i++) { ctx.strokeStyle = i % 2 ? '#7ae0ff' : '#b8f0ff'; ctx.lineWidth = 3; ctx.globalAlpha = 0.5 + 0.3 * Math.sin(time * 4 + i); ctx.beginPath(); ctx.ellipse(portal.x, portal.y - 20, 22 + i * 5, 40 + i * 3, time * (i % 2 ? 1 : -1) * 0.8, 0, TAU); ctx.stroke(); }
+    ctx.restore();
+  }
+}
+function drawEventHUD() {
+  if (state !== 'play' || !P) return;
+  ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+  if (EV && EV.id === 'blood') { ctx.fillStyle = 'rgba(140,0,0,0.16)'; ctx.fillRect(0, 0, W, H); }
+  if (EV && EV.id === 'fog') {
+    const g = ctx.createRadialGradient(W / 2, H / 2, Math.max(60, 190 * SCALE), W / 2, H / 2, Math.max(W, H) * 0.62); g.addColorStop(0, 'rgba(0,0,0,0)'); g.addColorStop(1, 'rgba(0,0,0,.94)');
+    ctx.fillStyle = g; ctx.fillRect(0, 0, W, H);
+  }
+  ctx.font = '700 13px sans-serif'; ctx.textAlign = 'left'; ctx.lineWidth = 3; ctx.strokeStyle = '#000';
+  let y = 64; const line = (t, c) => { ctx.strokeText(t, 14, y); ctx.fillStyle = c; ctx.fillText(t, 14, y); y += 16; };   // canto esquerdo: nao cobre a barra do chefe
+  if (EV) line(EVDEF[EV.id].n + ' · ' + Math.ceil(EV.t) + 's', EVDEF[EV.id].c);
+  for (const k in BUF) line(SANCT[k].n + (BUF[k].k > 1 ? ' x2' : '') + ' · ' + Math.ceil(BUF[k].t) + 's', SANCT[k].c);
+  if (ENDLESS) line('ENDLESS · wave ' + wave, '#7ae0ff');
+  if (portal) {
+    const a = Math.atan2(portal.y - P.y, portal.x - P.x), dx = (portal.x - P.x) * SCALE, dy = (portal.y - P.y) * SCALE;
+    ctx.textAlign = 'center';
+    if (Math.abs(dx) > W / 2 - 20 || Math.abs(dy) > H / 2 - 20) {
+      const cx = W / 2, cy = H / 2, c = Math.cos(a), sn = Math.sin(a), t = Math.min(c ? ((c > 0 ? W - 40 : 40) - cx) / c : 1e9, sn ? ((sn > 0 ? H - 130 : 80) - cy) / sn : 1e9), x = cx + c * t, yy = cy + sn * t;
+      ctx.save(); ctx.translate(x, yy); ctx.rotate(a); ctx.fillStyle = '#7ae0ff'; ctx.strokeStyle = '#000'; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(14, 0); ctx.lineTo(-10, -11); ctx.lineTo(-4, 0); ctx.lineTo(-10, 11); ctx.closePath(); ctx.stroke(); ctx.fill(); ctx.restore();
+      ctx.strokeText('PORTAL ' + Math.ceil(portal.t) + 's', x, yy - 18); ctx.fillStyle = '#7ae0ff'; ctx.fillText('PORTAL ' + Math.ceil(portal.t) + 's', x, yy - 18);
+    } else { ctx.strokeText('PORTAL ' + Math.ceil(portal.t) + 's', W / 2 + dx, H / 2 + dy - 70 * SCALE); ctx.fillStyle = '#7ae0ff'; ctx.fillText('PORTAL ' + Math.ceil(portal.t) + 's', W / 2 + dx, H / 2 + dy - 70 * SCALE); }
+  }
+  ctx.restore();
+}
 function update(dt) {
   musicTick(dt);
   if (zones.length > 140) zones.splice(0, zones.length - 140);   // tetos: com recarga muito baixa as listas cresciam sem limite e derrubavam o fps
@@ -2780,7 +2949,7 @@ function update(dt) {
   if (realT > 1.5 && realT < 2) tip('move', ('ontouchstart' in window) || navigator.maxTouchPoints > 0 ? 'Drag on the screen to move. Tap the dash and potion buttons.' : 'WASD to move · Space to dash · 1-4 for potions · I for inventory.');
   if (P.startCards > 0 && state === 'play') { const n = P.startCards; P.startCards = 0; for (let i = 0; i < n; i++) { P.lvl++; pending++; } P.next = xpNeed(P.lvl); openLevelUp(); }
   let nw = Math.floor(time / 30) + 1;
-  if (!ARENA && nw >= 25 && ARENA_DEF[MAPI]) {
+  if (!ARENA && !ENDLESS && nw >= 25 && ARENA_DEF[MAPI]) {
     const left = [5, 10, 15, 20].map(w => BOSS_BY_WAVE[w]).filter(t => !bossSlain[t]);
     if (left.length) {
       time = 24 * 30 + 29.9; nw = 24;   // segura na onda 24 até todos os chefes caírem
@@ -2797,11 +2966,12 @@ function update(dt) {
   }
   if (!ARENA) spawnT -= dt;
   if (spawnT <= 0) {
-    spawnT = Math.max(0.15, 1.0 - wave * 0.07) * DG.spawn * (bossRef ? 1.4 : 1) / TUNE.spawn;
+    spawnT = Math.max(0.15, 1.0 - wave * 0.07) * DG.spawn * (bossRef ? 1.4 : 1) / TUNE.spawn / evSpawn();
     const n = 1 + Math.floor(wave / 2);
     const capE = Math.min(MAXE, (50 + wave * 28) * Math.max(0.3, TUNE.spawn));   // limite cresce com a onda: 78 na 1, 190 na 5, 320 da 10 em diante
     for (let i = 0; i < n && enemies.length < capE; i++) spawnEnemy(pickType());
   }
+  eventTick(dt); sanctTick(dt); portalTick(dt);
   if (!ARENA) champT -= dt;
   if (champT <= 0) { champT = 45 * DG.champ / TUNE.champ; spawnChampions(); }
   screamT -= dt; if (screamT <= 0) { screamT = rand(28, 70); SFX.play('scream'); }
@@ -2810,7 +2980,7 @@ function update(dt) {
     gemT = 1.2;
     if (gems.length < 350) { const a = rand(0, TAU), d = rand(250, 900), gx = clamp(P.x + Math.cos(a) * d, -M + 30, M - 30), gy = clamp(P.y + Math.sin(a) * d, -M + 30, M - 30); if (!blocked(gx, gy, 12)) gems.push(mkGem(gx, gy, Math.random() < 0.12 ? 5 : 1)); }
   }
-  if (winT > 0) { winT -= dt; if (winT <= 0) { gameOver(true); return; } }
+  if (winT > 0) { winT -= dt; if (winT <= 0) { endChoice(); return; } }
 
   // herói
   let slowMul = P.slowT > 0 ? 0.55 : 1;
@@ -2860,13 +3030,13 @@ function update(dt) {
       if (e.hatch <= 0) { e.dead = true; spark(e.x, e.y, '#cfc7a8', 12, 100, .5, 3, 200); for (let i = 0; i < 4 && enemies.length < MAXE; i++) spawnEnemy('aranha', e.x + rand(-12, 12), e.y + rand(-12, 12)); }
       continue;
     }
-    if (d > 1500 && !e.boss) { [e.x, e.y] = edgePos(); continue; }
+    if (d > 1500 && !e.boss && !e.gob) { [e.x, e.y] = edgePos(); continue; }
     if (e.type !== 'morcego' && d > 60) {
       if ((e.losT = (e.losT || Math.random() * 0.4) - dt) <= 0) { e.losT = 0.35 + Math.random() * 0.15; e.los = navLOS(e.x, e.y, e.r * 0.7); }
       if (!e.los || e.stuck > 0.6) { const f = navDir(e); if (f) { dx = f[0]; dy = f[1]; } }
     }
     const VR = Math.hypot(W, H) / 2 / SCALE;
-    if (!ARENA && e.type !== 'ovo' && e.spd > 0 && d > VR + 80) {   // preso numa construcao longe do heroi: reaparece fora da tela, perto dele
+    if (!ARENA && e.type !== 'ovo' && !e.gob && e.spd > 0 && d > VR + 80) {   // preso numa construcao longe do heroi: reaparece fora da tela, perto dele
       e.pgT = (e.pgT || 0) + dt;
       if (e.pgT >= 4) {
         if (e.pgX !== undefined && Math.hypot(e.x - e.pgX, e.y - e.pgY) < 60) {
@@ -2881,6 +3051,7 @@ function update(dt) {
     let sp = e.spd * (e.slow > 0 ? 0.45 : 1), mx = dx, my = dy;
     e.ph += dt * (sp / 12);
     if (e.boss) { [mx, my] = bossAI(e, dt, dx, dy, d); }
+    else if (e.gob) { mx = -dx - dy * Math.sin(time * 2) * 0.5; my = -dy + dx * Math.sin(time * 2) * 0.5; }
     else if (e.type === 'morcego') { mx += -dy * Math.sin(e.ph * .6) * 0.8; my += dx * Math.sin(e.ph * .6) * 0.8; }
     else if (e.type === 'espectro') {
       // Void Wraith: some e reaparece perto do herói
@@ -3911,6 +4082,7 @@ function draw() {
     }
     ctx.drawImage(it._lbl, dr.x - it._lbl.width / 2, dr.y - 42);
   }
+  drawWorldExtras(vis);
   for (const g of gems) {
     if (!vis(g.x, g.y, 10)) continue;
     const s = g.v >= 20 ? 7 : g.v >= 5 ? 5.5 : 4.2, c = g.v >= 20 ? '#ff5a3a' : g.v >= 5 ? '#5dff8a' : '#6f8aff';
@@ -4593,21 +4765,24 @@ function gameOver(win) {
   SFX.play(win ? 'levelup' : FEM.has(HERO.id) ? 'die_f' : 'die_m');
   state = 'over'; joy.on = false;
   const best = store.get('horda_best', { t: 0, lvl: 0, k: 0, win: false });
-  const isBest = win ? !best.win || realT < best.t : !best.win && realT > best.t;
+  const isBest = !ENDLESS && (win ? !best.win || realT < best.t : !best.win && realT > best.t);
   if (isBest) store.set('horda_best', { t: realT, lvl: P.lvl, k: kills, win });
   const b = isBest ? { t: realT, win } : best;
-  $('overTitle').textContent = win ? 'VICTORY' : 'YOU HAVE FALLEN';
+  const lostRun = ENDLESS && !win, won = win || ENDLESS;   // Endless: a vitoria ja foi conquistada; morrer la perde so as souls da run
+  $('overTitle').textContent = ENDLESS ? (win ? 'EXTRACTED' : 'LOST IN THE ENDLESS') : win ? 'VICTORY' : 'YOU HAVE FALLEN';
   $('overTitle').style.color = win ? '#e0b050' : '#c8202a';
   $('stats').innerHTML = `<span>Time</span><b>${fmtTime(realT)}</b><span>Level</span><b>${P.lvl}</b><span>Kills</span><b>${kills}</b><span>Wave</span><b>${wave}</b>${DNG ? `<span>Danger</span><b>${DNG} · ${DANGER[DNG].name}</b>` : ''}<span>Best</span><b>${fmtTime(b.t)}${b.win ? ' (victory)' : ''}${isBest ? ' ★' : ''}</b>`;
   $('dmOver').innerHTML = meterHTML(false);
-  const sT = Math.floor(realT / 10), sK = Math.floor(kills / 25), sL = P.lvl * 2, sB = bossKills * 25, sW = win ? 100 : 0;
-  const raw = sT + sK + sL + sB + sW, mult = MAPC.souls * DG.souls * (MAPI === dailyRealm() ? DAILY_MUL : 1) * TUNE.souls * 0.2 * (1 + ml('ganancia') * 0.08) * (1 + Math.min(100, P.soulMul || 0) / 100);
-  const souls = Math.round(raw * mult);
+  const S0 = ENDLESS && E_SNAP ? E_SNAP : { realT, kills, lvl: P.lvl, bossKills, evS: evSouls };   // no Endless as souls vem do momento da vitoria sobre o chefe final
+  const sT = Math.floor(S0.realT / 10), sK = Math.floor(S0.kills / 25), sL = S0.lvl * 2, sB = S0.bossKills * 25, sW = won ? 100 : 0, sE = Math.round(S0.evS || 0);
+  const raw = sT + sK + sL + sB + sW + sE, mult = MAPC.souls * DG.souls * (MAPI === dailyRealm() ? DAILY_MUL : 1) * TUNE.souls * 0.2 * (1 + ml('ganancia') * 0.08) * (1 + Math.min(100, P.soulMul || 0) / 100);
+  const souls = lostRun ? 0 : Math.round(raw * mult);
   chalCheck();
   let unlockMsg = runChal.length ? 'Challenge complete — skin unlocked: ' + runChal.join(', ') : '';
-  if (win && MAPI === (META.mapMax || 0) && MAPI < MAPS.length - 1) { META.mapMax = MAPI + 1; unlockMsg = 'New realm unlocked: ' + MAPS[MAPI + 1].name; }
-  if (win && DNG < DANGER.length - 1 && dangerMax(MAPI) === DNG) { META.dng = META.dng || {}; META.dng[MAPI] = DNG + 1; unlockMsg += (unlockMsg ? ' · ' : '') + 'Danger ' + (DNG + 1) + ' unlocked in ' + MAPS[MAPI].name; }
-  if (win) { META.sl = META.sl || []; if (!META.sl.includes(MAPI)) { META.sl.push(MAPI); if (META.slEq == null || META.slEq < 0) META.slEq = MAPI; unlockMsg += (unlockMsg ? ' · ' : '') + SOULS[MAPI].n + ' obtained (' + SOULS[MAPI].d + ')'; } }
+  if (won && MAPI === (META.mapMax || 0) && MAPI < MAPS.length - 1) { META.mapMax = MAPI + 1; unlockMsg = 'New realm unlocked: ' + MAPS[MAPI + 1].name; }
+  if (won && DNG < DANGER.length - 1 && dangerMax(MAPI) === DNG) { META.dng = META.dng || {}; META.dng[MAPI] = DNG + 1; unlockMsg += (unlockMsg ? ' · ' : '') + 'Danger ' + (DNG + 1) + ' unlocked in ' + MAPS[MAPI].name; }
+  if (won) { META.sl = META.sl || []; if (!META.sl.includes(MAPI)) { META.sl.push(MAPI); if (META.slEq == null || META.slEq < 0) META.slEq = MAPI; unlockMsg += (unlockMsg ? ' · ' : '') + SOULS[MAPI].n + ' obtained (' + SOULS[MAPI].d + ')'; } }
+  if (lostRun) unlockMsg += (unlockMsg ? ' · ' : '') + 'The souls of this run were lost in the Endless.';
   META.souls += souls; META.total = (META.total || 0) + souls; saveMeta();
   $('soulsGain').innerHTML = (unlockMsg ? `<span style="color:#e0b050;display:block;margin-bottom:6px">${unlockMsg}</span>` : '') + `+${souls} souls <small style="color:#8a7a9a;font-size:12px;display:block;font-weight:400">time ${sT} · kills ${sK} · level ${sL}${sB ? ' · bosses ' + sB : ''}${sW ? ' · victory ' + sW : ''} = ${raw} × ${mult.toFixed(2)} (realm, Danger and bonuses) — you now have ${META.souls}</small>`;
   $('cardsBox').classList.add('hidden'); document.body.classList.remove('cardsOpen');
@@ -4802,6 +4977,8 @@ $('goBtn').onclick = () => {
   else RUNBOOST = [];
   newGame();
 };
+$('ecClaim').onclick = () => { $('endChoice').classList.add('hidden'); gameOver(true); };
+$('ecGo').onclick = () => startEndless();
 $('selBack').onclick = () => { $('select').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 { const h = HEROES.find(x => x.id === META.lastHero); if (h && (META.heroes || []).includes(h.id)) HERO = h;
   if (META.lastMap && META.lastMap <= (META.mapMax || 0)) MAPI = META.lastMap;
@@ -4810,6 +4987,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v48', 'Dec 2, 2026', 'Events, sanctuaries and the Endless', ['EVENTS: about once a minute something happens: Treasure Goblin (catch it for loot), Blood Moon (more monsters, +50% XP), Stampede (a fast horde with big gems), Meteor Rain (finish it untouched for a free power), Champion Hunt and The Fog (extra chests).', 'SANCTUARIES: four altars per realm, shown on the minimap. Stand inside for 4 s to wake a small horde and get a 90 s buff: Fury, Haste, Life, Fortune, or the Gamble altar (a doubled buff, but twice the monsters).', 'THE ENDLESS: after the final boss you can claim victory or keep going. Enemies grow stronger every wave and all souls of the run are at risk until you step into a portal (one every 5 waves from wave 30). Dying loses the souls. There is a separate Endless ranking.']],
   ['v47', 'Dec 2, 2026', 'Balance pass, Limit Break and Realm of the Day', ['Realms 4 and 5 are less brutal: enemy life and damage lowered (Burning Hells x7.5 to x6.5 life, Void Citadel x12 to x9.5), which also shortens the final bosses.', 'Armor can now remove at most 65% of a hit, so it no longer erases all damage in the early realms.', 'Soul Drain, Cyclone, Earth Spikes, Proximity Mines and Thunder Strike deal more damage.', 'LIMIT BREAK: once every power is maxed, each level gives +2% damage, +4 life and a little speed and cooldown (and a potion every 5).', 'REALM OF THE DAY: one unlocked realm changes every day and gives +50% souls.', 'Better performance on phones: dynamic resolution, cheaper gems and effect caps.']],
   ['v46', 'Dec 2, 2026', 'Boss arrows and ranking safety', ['The red BOSS arrow now always shows, however far the boss is, with its distance. During the wave 24 hunt a "Bosses left" list stays on screen.', 'The ranking server now rejects fake victories, and the account database can no longer be wiped by a failed write.']],
   ['v45', 'Dec 2, 2026', 'Corner spawns, Hell Spawn blasts and stat caps', ['Monsters no longer spawn on top of you when you stand in a map corner.', 'Several Hell Spawn explosions in the same instant now hit once instead of stacking into a one-shot.', 'Item bonuses now have caps: cooldown reduction max 60%, crit 75%, evasion 60%, souls +100%, skill area min 30%.', 'Swapping life items no longer heals you, and a bad frame can no longer freeze the game.']],
@@ -4876,15 +5054,15 @@ function deviceName() {
 }
 let lastRun = null;
 const rankRows = (top, me) => top && top.length ? '<table class="rtab">' + top.map((r, i) => `<tr class="${me && r.name.toLowerCase() === me.toLowerCase() ? 'me' : ''}"><td>#${i + 1}</td><td class="n">${r.name.replace(/[<>&]/g, '')}</td><td>${r.win ? '<span class="w">★ Victory</span>' : 'Wave ' + r.wave}</td><td>${r.kills} kills</td><td>${fmtTime(r.time)}</td><td>${r.hero || ''} · L${r.lvl}</td></tr>`).join('') + '</table>' : '<p class="sub" style="font-size:13px">No scores yet — be the first!</p>';
-async function fetchTop(realm, n, sm, dg) {
-  try { const r = await fetch('api.php?realm=' + realm + '&top=' + (n || 10) + (sm ? '&sm=1' : '') + (dg ? '&dg=' + dg : ''), { cache: 'no-store' }); if (!r.ok) throw 0; return (await r.json()).top || []; } catch (e) { return null; }
+async function fetchTop(realm, n, sm, dg, en) {
+  try { const r = await fetch('api.php?realm=' + realm + '&top=' + (n || 10) + (sm ? '&sm=1' : '') + (dg ? '&dg=' + dg : '') + (en ? '&en=1' : ''), { cache: 'no-store' }); if (!r.ok) throw 0; return (await r.json()).top || []; } catch (e) { return null; }
 }
 async function prepRank(win) {
-  lastRun = { realm: DNG > 0 ? 5 + MAPI : MAPI, wave, kills, time: Math.floor(realT), lvl: P.lvl, hero: HERO.name, win: !!win, sm: usedSummon, dg: DNG, tuned: tunedRun };
+  lastRun = { realm: DNG > 0 ? 5 + MAPI : MAPI, wave, kills, time: Math.floor(realT), lvl: P.lvl, hero: HERO.name, win: ENDLESS ? false : !!win, sm: usedSummon, dg: DNG, tuned: tunedRun, en: ENDLESS };
   $('rankName').value = store.get('horda_name', '') || deviceName();
   $('rankSend').disabled = !!tunedRun; $('rankSend').textContent = tunedRun ? 'NOT RANKED' : 'SUBMIT';
   $('rankMsg').textContent = 'Keep the device name or type yours, then submit to the ' + MAPS[MAPI].name + (DNG > 0 ? ' Danger ' + DNG : '') + (usedSummon ? ' Summon' : '') + ' ranking' + (usedSummon ? ' (you used Summon Boss, so this run is ranked apart from the normal ranking).' : '.');
-  const top = await fetchTop(lastRun.realm, 5, usedSummon, DNG);
+  const top = await fetchTop(lastRun.realm, 5, usedSummon, DNG, ENDLESS);
   $('rankTop').innerHTML = top === null ? '<p class="sub" style="font-size:12px">Ranking unavailable right now.</p>' : rankRows(top);
 }
 async function sendRank() {
@@ -4907,17 +5085,18 @@ async function sendRank() {
 }
 $('rankSend').onclick = sendRank;
 $('rankName').addEventListener('submitname', sendRank);
-let rankRealm = 0, rankDng = 0, rankSum = false;
+let rankRealm = 0, rankDng = 0, rankSum = false, rankEnd = false;
 async function showRankList(i, dng) {
   if (dng !== undefined) rankDng = dng;   // 0 = normal, 1-5 = nivel de Danger
   rankRealm = i;
-  $('rankTabs').innerHTML = MAPS.map((m, k) => `<button class="${k === i ? 'on' : ''}" data-r="${k}">${m.name}</button>`).join('') + `<button class="${rankDng ? 'on' : ''}" data-dg="1" style="margin-left:10px">☠ Danger</button>` + (rankDng ? DANGER.slice(1).map((d, k) => `<button class="${rankDng === k + 1 ? 'on' : ''}" data-dl="${k + 1}" title="${d.name}">${k + 1}</button>`).join('') : '') + `<button class="${rankSum ? 'on' : ''}" data-sm="1" title="Runs that used Summon Boss to skip waves">⚡ Summon</button>`;
+  $('rankTabs').innerHTML = MAPS.map((m, k) => `<button class="${k === i ? 'on' : ''}" data-r="${k}">${m.name}</button>`).join('') + `<button class="${rankDng ? 'on' : ''}" data-dg="1" style="margin-left:10px">☠ Danger</button>` + (rankDng ? DANGER.slice(1).map((d, k) => `<button class="${rankDng === k + 1 ? 'on' : ''}" data-dl="${k + 1}" title="${d.name}">${k + 1}</button>`).join('') : '') + `<button class="${rankSum ? 'on' : ''}" data-sm="1" title="Runs that used Summon Boss to skip waves">⚡ Summon</button>` + `<button class="${rankEnd ? 'on' : ''}" data-en="1" title="Runs that continued after the final boss">∞ Endless</button>`;
   $('rankTabs').querySelectorAll('button[data-r]').forEach(b => b.onclick = () => showRankList(+b.dataset.r));
   $('rankTabs').querySelector('[data-dg]').onclick = () => showRankList(i, rankDng ? 0 : 1);
   $('rankTabs').querySelectorAll('[data-dl]').forEach(b => b.onclick = () => showRankList(i, +b.dataset.dl));
   $('rankTabs').querySelector('[data-sm]').onclick = () => { rankSum = !rankSum; showRankList(i); };
+  $('rankTabs').querySelector('[data-en]').onclick = () => { rankEnd = !rankEnd; showRankList(i); };
   $('rankList').innerHTML = '<p class="sub" style="font-size:13px">Loading…</p>';
-  const top = await fetchTop(rankDng ? 5 + i : i, 25, rankSum, rankDng);
+  const top = await fetchTop(rankDng ? 5 + i : i, 25, rankSum, rankDng, rankEnd);
   if (rankRealm !== i) return;
   $('rankList').innerHTML = top === null ? '<p class="sub" style="font-size:13px">Ranking unavailable right now.</p>' : rankRows(top, store.get('horda_name', '') || deviceName());
 }
@@ -5119,6 +5298,8 @@ function drawMinimap() {
     if (e.boss) { boss = e; continue; }
     g.fillStyle = e.champ ? '#4a8aff' : '#e0a040'; g.beginPath(); g.arc(x, y, 2.8, 0, TAU); g.fill();
   }
+  if (sanct && !ARENA) for (const a of sanct) { if (a.used) continue; g.fillStyle = SANCT[a.id].c; g.beginPath(); g.moveTo(X(a.x), Y(a.y) - 4); g.lineTo(X(a.x) + 3.5, Y(a.y)); g.lineTo(X(a.x), Y(a.y) + 4); g.lineTo(X(a.x) - 3.5, Y(a.y)); g.closePath(); g.fill(); }
+  if (portal) { g.strokeStyle = '#7ae0ff'; g.lineWidth = 2; g.beginPath(); g.arc(X(portal.x), Y(portal.y), 4 + Math.sin(time * 6), 0, TAU); g.stroke(); }
   if (boss && !boss.baalclone) {
     const x = X(boss.x), y = Y(boss.y), pulse = 4.5 + Math.sin(time * 6) * 1.3;
     g.fillStyle = 'rgba(255,40,40,.35)'; g.beginPath(); g.arc(x, y, pulse + 3, 0, TAU); g.fill();
@@ -5247,7 +5428,7 @@ function loop(now) {
     dynEma += (Math.min(0.1, dt) * 1000 - dynEma) * 0.05; dynT += dt;
     if (dynT > 3) { dynT = 0; if (dynEma > 26 && DYNQ > 0.62) { DYNQ = Math.max(0.6, DYNQ - 0.15); resize(); } else if (dynEma < 18 && DYNQ < 1) { DYNQ = Math.min(1, DYNQ + 0.1); resize(); } }
   }
-  if (hitStop > 0 && state === 'play') { hitStop -= dt; draw(); drawMinimap(); drawThreats(); drawBossCount(); requestAnimationFrame(loop); return; }
+  if (hitStop > 0 && state === 'play') { hitStop -= dt; draw(); drawMinimap(); drawThreats(); drawBossCount(); drawEventHUD(); requestAnimationFrame(loop); return; }
   try {
   if (state === 'play') {
     update(dt);
@@ -5258,7 +5439,7 @@ function loop(now) {
   draw();
   MB.render();
   drawMinimap();
-  drawThreats(); drawBossCount();
+  drawThreats(); drawBossCount(); drawEventHUD();
   } catch (err) { try { console.error('loop error', err); ctx.restore(); ctx.globalAlpha = 1; ctx.globalCompositeOperation = 'source-over'; } catch (e2) {} }   // um erro num quadro nunca congela o jogo
   requestAnimationFrame(loop);
 }
@@ -5266,7 +5447,7 @@ requestAnimationFrame(loop);
 
 // gancho para testes automatizados (removido do build de producao)
 //TESTHOOK-BEGIN
-window.__horda = { showCards: (t, c, r) => showCards(t, c, r), buildChoices: () => buildChoices(), get pickups() { return pickups; }, hurt: (e, d) => hurt(e, d), get bossSlain() { return bossSlain; }, recalcSyn: () => recalcSyn(), get zones() { return zones; }, get PET() { return PET; }, get gems() { return gems; }, blocked: (x, y, p) => blocked(x, y, p), los: (x, y) => { const dx = P.x - x, dy = P.y - y, L = Math.hypot(dx, dy), n = Math.ceil(L / 30); for (let i = 1; i < n; i++) if (blocked(x + dx * i / n, y + dy * i / n, 8)) return false; return true; }, get META() { return META; }, spawn: (t, x, y) => spawnEnemy(t, P.x + x, P.y + y), get bgmKey() { return bgmKey; }, gainXp: n => addXP(n), get pending() { return pending; }, hit: d => { P.inv = 0; P.evade = 0; P.shield = 0; damagePlayer(d); }, buyNode: id => buyNode(id), get P() { return P; }, get enemies() { return enemies; }, get state() { return state; }, spawnBoss: t => spawnBoss(t), spawnChampions: () => spawnChampions(), setTime: t => { time = t; }, SK, PS, openChest: b => openChest(b), makeItem: (r, t) => makeItem(r, t), get P_() { return P; }, dropItem: (r, t) => dropItem(P.x + 40, P.y, r, t), get drops() { return drops; }, openInv, closeInv, equip, get wave() { return wave; }, SFX, setMap, get MAPI() { return MAPI; }, setHero: id => { HERO = HEROES.find(h => h.id === id); }, HEROES, step: dt => update(dt), newGame: () => newGame(), setDanger: n => { DNG = n; }, get DG() { return DG; }, OPT, get hitStop() { return hitStop; }, giveSkill: (id, lvl) => { P.skills[id] = { lvl: Math.min(lvl, 5), t: 0.3, evo: lvl >= 6 }; }, SYN, NEW_SK, get nums() { return nums; }, get DM() { return DM; }, meter: c => meterHTML(c) };
+window.__horda = { startEvent: id => startEvent(id), get EV() { return EV; }, get sanct() { return sanct; }, activateSanct: a => activateSanct(a), get BUF() { return BUF; }, startEndless: () => startEndless(), endChoice: () => endChoice(), get portal() { return portal; }, get ENDLESS() { return ENDLESS; }, setWinT: v => { winT = v; }, showCards: (t, c, r) => showCards(t, c, r), buildChoices: () => buildChoices(), get pickups() { return pickups; }, hurt: (e, d) => hurt(e, d), get bossSlain() { return bossSlain; }, recalcSyn: () => recalcSyn(), get zones() { return zones; }, get PET() { return PET; }, get gems() { return gems; }, blocked: (x, y, p) => blocked(x, y, p), los: (x, y) => { const dx = P.x - x, dy = P.y - y, L = Math.hypot(dx, dy), n = Math.ceil(L / 30); for (let i = 1; i < n; i++) if (blocked(x + dx * i / n, y + dy * i / n, 8)) return false; return true; }, get META() { return META; }, spawn: (t, x, y) => spawnEnemy(t, P.x + x, P.y + y), get bgmKey() { return bgmKey; }, gainXp: n => addXP(n), get pending() { return pending; }, hit: d => { P.inv = 0; P.evade = 0; P.shield = 0; damagePlayer(d); }, buyNode: id => buyNode(id), get P() { return P; }, get enemies() { return enemies; }, get state() { return state; }, spawnBoss: t => spawnBoss(t), spawnChampions: () => spawnChampions(), setTime: t => { time = t; }, SK, PS, openChest: b => openChest(b), makeItem: (r, t) => makeItem(r, t), get P_() { return P; }, dropItem: (r, t) => dropItem(P.x + 40, P.y, r, t), get drops() { return drops; }, openInv, closeInv, equip, get wave() { return wave; }, SFX, setMap, get MAPI() { return MAPI; }, setHero: id => { HERO = HEROES.find(h => h.id === id); }, HEROES, step: dt => update(dt), newGame: () => newGame(), setDanger: n => { DNG = n; }, get DG() { return DG; }, OPT, get hitStop() { return hitStop; }, giveSkill: (id, lvl) => { P.skills[id] = { lvl: Math.min(lvl, 5), t: 0.3, evo: lvl >= 6 }; }, SYN, NEW_SK, get nums() { return nums; }, get DM() { return DM; }, meter: c => meterHTML(c) };
 //TESTHOOK-END
 }
 </script>
