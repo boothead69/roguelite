@@ -362,16 +362,35 @@
   @keyframes evo{50%{box-shadow:0 0 0 2px #3a2c1a,0 0 0 3px #000,0 0 0 5px #ff9a3a,0 0 0 6px #000,0 0 40px #ff7a1a99,0 18px 40px #000}}
   @keyframes pop{from{transform:scale(.88);opacity:0}to{transform:scale(1);opacity:1}}
   @media (max-width:640px){
-    .card{flex:1 1 100%;max-width:460px;min-height:0;display:grid;grid-template-columns:76px 1fr;grid-template-rows:auto auto auto 1fr;column-gap:10px;align-items:center;text-align:left}
-    .card .ribbon{grid-column:1/-1;font-size:9px;padding:5px}
-    .card .sock{grid-row:2/5;margin:8px 0 10px 8px;width:68px;height:68px}
-    .card .sock img{width:46px;height:46px}
-    .card .nm{margin-top:8px;font-size:16px;text-align:left;padding:0}
-    .card .pips{margin:4px 0 0}.card .lv,.card .sep,.card .crn,.card .ft{display:none}
-    .card .ds{text-align:left;padding:4px 10px 10px 0;font-size:13px}
-    #owned{margin-top:12px}
+    #cardsBox{padding:calc(8px + env(safe-area-inset-top)) 10px calc(8px + env(safe-area-inset-bottom));gap:6px;justify-content:center}
+    #cardsBox h2{font-size:20px;letter-spacing:4px}
+    #cardsSub,#owned,#dmCards{display:none}
+    #cards{gap:6px}
+    .card{flex:1 1 100%;max-width:520px;min-height:0;display:grid;grid-template-columns:52px 1fr;grid-template-rows:auto auto 1fr;column-gap:8px;align-items:center;text-align:left}
+    .card .ribbon{grid-column:1/-1;font-size:8px;padding:3px;letter-spacing:2px}
+    .card .sock{grid-row:2/4;margin:4px 0 4px 6px;width:46px;height:46px}
+    .card .sock img{width:34px;height:34px}
+    .card .nm{margin-top:4px;font-size:15px;text-align:left;padding:0}
+    .card .pips{position:absolute;right:8px;top:21px;margin:0}
+    .card .lv,.card .sep,.card .crn,.card .ft{display:none}
+    .card .ds{text-align:left;padding:0 8px 6px 0;font-size:12px;line-height:1.35}
+    #cardBtns .ghost{margin:2px 0 0;padding:6px 14px;font-size:13px}
     .orb{width:72px;height:72px;margin:0 6px 6px}
     .sk{width:30px;height:30px}.sk.p{width:22px;height:22px}
+  }
+  @media (max-height:520px) and (pointer:coarse){   /* celular deitado: 2 colunas */
+    #cardsBox{padding:6px 10px;gap:4px;justify-content:center}
+    #cardsBox h2{font-size:16px;letter-spacing:3px}
+    #cardsSub,#owned,#dmCards{display:none}
+    #cards{display:grid;grid-template-columns:1fr 1fr;gap:6px;max-width:760px}
+    .card{flex:none;max-width:none;min-height:0;display:grid;grid-template-columns:44px 1fr;grid-template-rows:auto auto 1fr;column-gap:6px;align-items:center;text-align:left}
+    .card .ribbon{grid-column:1/-1;font-size:8px;padding:2px;letter-spacing:2px}
+    .card .sock{grid-row:2/4;margin:3px 0 3px 5px;width:38px;height:38px}.card .sock img{width:28px;height:28px}
+    .card .nm{margin-top:2px;font-size:13px;text-align:left;padding:0}
+    .card .pips{position:absolute;right:6px;top:17px;margin:0}
+    .card .lv,.card .sep,.card .crn,.card .ft{display:none}
+    .card .ds{text-align:left;padding:0 6px 4px 0;font-size:11px;line-height:1.25}
+    #cardBtns .ghost{margin:0;padding:4px 12px;font-size:12px}
   }
   .stats{display:grid;grid-template-columns:auto auto;gap:6px 24px;font-size:17px;text-align:left}
   .stats b{color:#e0b050}
@@ -502,8 +521,7 @@
   <div id="cards"></div>
   <div id="owned"></div>
   <div id="dmCards"></div>
-  <button class="ghost" id="rerollBtn">Reroll</button>
-  <button class="ghost" id="banishBtn" style="margin-top:8px">Banish</button>
+  <div id="cardBtns" style="display:flex;gap:8px;flex-wrap:wrap;justify-content:center"><button class="ghost" id="rerollBtn">Reroll</button><button class="ghost" id="banishBtn" style="margin-top:16px">Banish</button></div>
 </div>
 
 <div id="tree" class="overlay hidden">
@@ -859,7 +877,7 @@ const SK = {
     d: ['An ice storm that hurts and slows enemies inside.', '+1 storm.', '+Damage, lasts longer.', '+1 storm, lower cooldown.', '+Radius, +damage.'],
     dmg: [4, 5, 6, 7, 9, 13], n: [1, 2, 2, 3, 3, 5], dur: [3, 3.5, 4, 4, 4.5, 5.5], cd: [6, 5.6, 5.2, 4.8, 4.4, 3.4], r: [120, 125, 135, 145, 155, 190] },
   tornado: { name: 'Cyclone', col: '#9fe0d0', evoReq: 'botas', evoName: 'Hurricane', evoDesc: '4 huge cyclones that suck in and shred enemies.',
-    d: ['A slow cyclone that pulls enemies in and shreds them.', '+Damage.', '+1 cyclone.', '+Damage, lower cooldown.', '+1 cyclone, +damage.'],
+    d: ['A slow cyclone that pushes enemies back and shreds them.', '+Damage.', '+1 cyclone.', '+Damage, lower cooldown.', '+1 cyclone, +damage.'],
     dmg: [14, 16, 20, 24, 30, 42], n: [1, 1, 2, 2, 3, 4], cd: [3, 2.8, 2.6, 2.3, 2.0, 1.5] }
 };
 const NEW_SK = { trovao: 1, muralha: 1, chakram: 1, espinhos: 1, fonte: 1, minas: 1, golpe: 1, buraco: 1, dreno: 1, nevasca: 1, tornado: 1 };
@@ -3327,7 +3345,7 @@ function drawHero() {
     ctx.globalAlpha = 1;
   }
   const blink = P.inv > 0 && Math.floor(time * 30) % 2 === 0;
-  const hid = HERO.id, sc = LPC_SCALE[hid];
+  const hid = state === 'menu' ? 'paladino' : HERO.id, sc = LPC_SCALE[hid];   // no menu: o Paladino caminhando (nao muda o heroi escolhido)
   drawShadow(P.x, P.y, 13 * sc, 4.5 * sc);
   const row = dirRow(P.fx, P.fy), frame = P.moving ? Math.floor(P.walk * 0.9) % 8 : 0;
   if (blink) ctx.globalAlpha = 0.5;   // pisca sem sumir
@@ -3453,7 +3471,7 @@ function draw() {
   lights = [];
   const sx = shake > 0 ? rand(-1, 1) * shake * 26 * OPT.shake : 0, sy = shake > 0 ? rand(-1, 1) * shake * 26 * OPT.shake : 0;
   if (!hudH) { const pn = $('panel'); hudH = pn ? Math.min(pn.offsetHeight, H * 0.25) : 0; }
-  const camX = P.x, camY = state === 'menu' ? P.y - H * 0.38 / SCALE : P.y - 10 + hudH * 0.5 / SCALE;   // heroi centralizado na area visivel acima do painel (no menu fica embaixo)
+  const camX = P.x, camY = state === 'menu' ? P.y - H * 0.42 / SCALE : P.y - 10 + hudH * 0.5 / SCALE;   // heroi centralizado na area visivel acima do painel (no menu fica embaixo)
   CAMX = camX; CAMY = camY;
   const toScreen = (x, y) => [(x - camX) * SCALE + W / 2 + sx, (y - camY) * SCALE + H / 2 + sy];
   ctx.save();
@@ -4750,6 +4768,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v43', 'Dec 2, 2026', 'Phone level-up screen and menu hero', ['On phones, the level-up screen is now compact so all 4 cards fit without scrolling (2 columns when the phone is held sideways). Reroll and Banish sit side by side.', 'The hero on the title screen is now the Paladin, walking with animated legs. Cyclone description fixed: it pushes enemies back.']],
   ['v42', 'Dec 2, 2026', 'Menu background loops', ['The menu background now fades out at the end of the map and starts again from the beginning with a new set of monsters.', 'The background is now a real mini-gameplay: its monsters and hero are the game\'s own, so any sprite change in the game shows up on the title screen too.']],
   ['v41', 'Dec 2, 2026', 'Cleaner main menu', ['The main menu now has only Enter, Soul Tree, Ranking, Account and Options. Audio, display, controls, Patch Notes and Credits moved to the new Options screen.', 'New animated menu background: a hero at max-level skills (cyclones, meteors, fire, earth spikes) wiping out the horde, with bosses dropping glowing powers.']],
   ['v40', 'Dec 2, 2026', 'Bigger maps, new monsters and effects', ['Maps are 50% bigger, with more room to run. The map edge no longer shows props past the border.', 'Cyclone now pushes monsters away. Monsters stuck on buildings far from you are moved back near the screen edge, so waves always end.', 'Life leech is rarer and much weaker up to map 3; stronger only on maps 4 and 5.', 'New pixel-art regular monsters, a different set per map (add ?old to the address for the old ones).', 'New sprite effects for meteors, explosions, Fire Wall, Cyclone, Black Hole, Life Spring, Earth Spikes and level-ups.', 'Soul Tree has a Back button at the top.']],
@@ -5142,7 +5161,7 @@ function loop(now) {
   if (state === 'play') {
     update(dt);
     hudT -= dt; if (hudT <= 0 && state === 'play') { hudT = 0.1; updateHUD(); }
-  } else if (state === 'menu') { time += dt; P.x += dt * 30; }
+  } else if (state === 'menu') { time += dt; P.x += dt * 60; P.moving = true; P.fx = 1; P.fy = 0; P.walk += dt * 9; P.ghosts = []; P.inv = 0; P.hurt = 0; }
   MB.tick(dt);
   draw();
   MB.render();
@@ -5153,7 +5172,7 @@ requestAnimationFrame(loop);
 
 // gancho para testes automatizados (removido do build de producao)
 //TESTHOOK-BEGIN
-window.__horda = { get pickups() { return pickups; }, hurt: (e, d) => hurt(e, d), get bossSlain() { return bossSlain; }, recalcSyn: () => recalcSyn(), get zones() { return zones; }, get PET() { return PET; }, get gems() { return gems; }, blocked: (x, y, p) => blocked(x, y, p), los: (x, y) => { const dx = P.x - x, dy = P.y - y, L = Math.hypot(dx, dy), n = Math.ceil(L / 30); for (let i = 1; i < n; i++) if (blocked(x + dx * i / n, y + dy * i / n, 8)) return false; return true; }, get META() { return META; }, spawn: (t, x, y) => spawnEnemy(t, P.x + x, P.y + y), get bgmKey() { return bgmKey; }, gainXp: n => addXP(n), get pending() { return pending; }, hit: d => { P.inv = 0; P.evade = 0; P.shield = 0; damagePlayer(d); }, buyNode: id => buyNode(id), get P() { return P; }, get enemies() { return enemies; }, get state() { return state; }, spawnBoss: t => spawnBoss(t), spawnChampions: () => spawnChampions(), setTime: t => { time = t; }, SK, PS, openChest: b => openChest(b), makeItem: (r, t) => makeItem(r, t), get P_() { return P; }, dropItem: (r, t) => dropItem(P.x + 40, P.y, r, t), get drops() { return drops; }, openInv, closeInv, equip, get wave() { return wave; }, SFX, setMap, get MAPI() { return MAPI; }, setHero: id => { HERO = HEROES.find(h => h.id === id); }, HEROES, step: dt => update(dt), newGame: () => newGame(), setDanger: n => { DNG = n; }, get DG() { return DG; }, OPT, get hitStop() { return hitStop; }, giveSkill: (id, lvl) => { P.skills[id] = { lvl: Math.min(lvl, 5), t: 0.3, evo: lvl >= 6 }; }, SYN, NEW_SK, get nums() { return nums; }, get DM() { return DM; }, meter: c => meterHTML(c) };
+window.__horda = { showCards: (t, c, r) => showCards(t, c, r), buildChoices: () => buildChoices(), get pickups() { return pickups; }, hurt: (e, d) => hurt(e, d), get bossSlain() { return bossSlain; }, recalcSyn: () => recalcSyn(), get zones() { return zones; }, get PET() { return PET; }, get gems() { return gems; }, blocked: (x, y, p) => blocked(x, y, p), los: (x, y) => { const dx = P.x - x, dy = P.y - y, L = Math.hypot(dx, dy), n = Math.ceil(L / 30); for (let i = 1; i < n; i++) if (blocked(x + dx * i / n, y + dy * i / n, 8)) return false; return true; }, get META() { return META; }, spawn: (t, x, y) => spawnEnemy(t, P.x + x, P.y + y), get bgmKey() { return bgmKey; }, gainXp: n => addXP(n), get pending() { return pending; }, hit: d => { P.inv = 0; P.evade = 0; P.shield = 0; damagePlayer(d); }, buyNode: id => buyNode(id), get P() { return P; }, get enemies() { return enemies; }, get state() { return state; }, spawnBoss: t => spawnBoss(t), spawnChampions: () => spawnChampions(), setTime: t => { time = t; }, SK, PS, openChest: b => openChest(b), makeItem: (r, t) => makeItem(r, t), get P_() { return P; }, dropItem: (r, t) => dropItem(P.x + 40, P.y, r, t), get drops() { return drops; }, openInv, closeInv, equip, get wave() { return wave; }, SFX, setMap, get MAPI() { return MAPI; }, setHero: id => { HERO = HEROES.find(h => h.id === id); }, HEROES, step: dt => update(dt), newGame: () => newGame(), setDanger: n => { DNG = n; }, get DG() { return DG; }, OPT, get hitStop() { return hitStop; }, giveSkill: (id, lvl) => { P.skills[id] = { lvl: Math.min(lvl, 5), t: 0.3, evo: lvl >= 6 }; }, SYN, NEW_SK, get nums() { return nums; }, get DM() { return DM; }, meter: c => meterHTML(c) };
 //TESTHOOK-END
 }
 </script>
