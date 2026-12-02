@@ -509,8 +509,11 @@
   <h3 class="skinsH">PETS</h3>
   <p class="sub" style="font-size:12px;margin-top:-6px">A pet follows you and fetches part of the nearby crystals. Short range and a cooldown — a helping paw for the early waves, not an auto-collector. One active at a time.</p>
   <div class="skins" id="pets"></div>
-  <h3 class="skinsH">SKINS</h3>
+  <h3 class="skinsH">CHALLENGES · SKILL SKINS</h3>
+  <p class="sub" style="font-size:12px;margin-top:-6px">Skins cannot be bought. Each one is unlocked by finishing a challenge: reach wave 15 with the build the challenge asks for (checked at every wave from 15 on, and when the run ends).</p>
   <div class="skins" id="skins"></div>
+  <h3 class="skinsH">CHALLENGES · HERO SKINS</h3>
+  <div class="skins" id="hskins"></div>
   <div style="display:flex;gap:10px;flex-wrap:wrap;justify-content:center;align-items:center"><button class="big" id="treeBack">BACK</button><button class="ghost" id="treeReset">Refund everything</button></div>
 </div>
 
@@ -968,6 +971,66 @@ const SKINS = [
   { id: 'lanca_shadow', skill: 'lanca', name: 'Shadow Lance', cost: 700, col: '#b07bff' },
 ];
 if (!META.skins) META.skins = { owned: [], eq: {} };
+if (!META.unl || Array.isArray(META.unl)) META.unl = {};
+if (!META.hskin || Array.isArray(META.hskin)) META.hskin = {};
+if (!META.chalV) {   // v50: skins deixam de ser vendidas; devolve as almas das ja compradas e trava tudo
+  let rf = 0; for (const id of META.skins.owned) { const k = SKINS.find(x => x.id === id); if (k) rf += k.cost; }
+  META.souls = (META.souls || 0) + rf; META.skins = { owned: [], eq: {} }; META.chalV = 1; META.refundSkins = rf; saveMeta();
+}
+let RS = { hits: 0, pots: 0, minHp: 1 };
+const PHYS = { machado: 1, flechas: 1, lanca: 1, martelo: 1, escudo: 1, minas: 1, thorns: 1, chakram: 1 };
+const dmgOf = id => { const o = DM[id]; return o ? o.dir + o.dot : 0; };
+const dmgTot = () => { let t = 0; for (const k in DM) t += DM[k].dir + DM[k].dot; return t; };
+const shareOf = id => { const t = dmgTot(); return t > 0 ? dmgOf(id) / t : 0; };
+const noPass = () => !Object.keys(P.passives).length;
+const evoOf = id => !!(P.skills[id] && P.skills[id].evo);
+const HSK = { heroi: ['Ivory Magus', 'Dusk Magus'], barbaro: ['Gilded Horn', 'Bareheaded Reaver'], amazona: ['Verdant Ranger', 'Winter Huntress'], paladino: ['Sunforged Paladin', 'Ashen Paladin'], necromante: ['Violet Lich', 'Crimson Necromancer'], druida: ['Barkbound Druid', 'Frostbeard Druid'], assassina: ['Crimson Shade', 'Pale Shade'] };
+// desafios: cada um libera uma skin. hero = heroi exigido (ou null = qualquer um). ok() roda com P/DM/RS da corrida atual
+const CHALS = [
+  { hero: 'heroi', rw: 'heroi_s1', txt: 'Sorcerer: no passive cards, active skills only.', ok: () => noPass() },
+  { hero: 'heroi', rw: 'heroi_s2', txt: 'Sorcerer: take 12 hits or fewer.', ok: () => RS.hits <= 12 },
+  { hero: 'barbaro', rw: 'barbaro_s1', txt: 'Barbarian: deal more physical damage (axe, hammer, lance, arrows, shield, mines, thorns) than spell damage.', ok: () => { let p = 0, m = 0; for (const k in DM) { const v = dmgOf(k); if (PHYS[k]) p += v; else m += v; } return p > m; } },
+  { hero: 'barbaro', rw: 'barbaro_s2', txt: 'Barbarian: finish with 3 skills or fewer.', ok: () => Object.keys(P.skills).length <= 3 },
+  { hero: 'amazona', rw: 'amazona_s1', txt: 'Amazon: Multishot deals 60% or more of your damage.', ok: () => shareOf('flechas') >= 0.6 },
+  { hero: 'amazona', rw: 'amazona_s2', txt: 'Amazon: take 15 hits or fewer.', ok: () => RS.hits <= 15 },
+  { hero: 'paladino', rw: 'paladino_s1', txt: 'Paladin: Blessed Hammer deals 50% or more of your damage.', ok: () => shareOf('martelo') >= 0.5 },
+  { hero: 'paladino', rw: 'paladino_s2', txt: 'Paladin: never drop below 35% life.', ok: () => RS.minHp >= 0.35 },
+  { hero: 'necromante', rw: 'necromante_s1', txt: 'Necromancer: Vengeful Spirits deal 50% or more of your damage.', ok: () => shareOf('espiritos') >= 0.5 },
+  { hero: 'necromante', rw: 'necromante_s2', txt: 'Necromancer: 1,200 kills or more.', ok: () => kills >= 1200 },
+  { hero: 'druida', rw: 'druida_s1', txt: 'Druid: Poison Cloud deals 50% or more of your damage.', ok: () => shareOf('veneno') >= 0.5 },
+  { hero: 'druida', rw: 'druida_s2', txt: 'Druid: use no healing potion.', ok: () => RS.pots === 0 },
+  { hero: 'assassina', rw: 'assassina_s1', txt: 'Assassin: Chain Lightning deals 50% or more of your damage.', ok: () => shareOf('relampago') >= 0.5 },
+  { hero: 'assassina', rw: 'assassina_s2', txt: 'Assassin: take 10 hits or fewer.', ok: () => RS.hits <= 10 },
+  { hero: null, rw: 'met_frost', txt: 'Any hero: Meteor deals 30% or more of your damage.', ok: () => shareOf('meteoro') >= 0.3 },
+  { hero: 'druida', rw: 'met_fel', txt: 'Druid: Meteor deals 40% or more of your damage.', ok: () => shareOf('meteoro') >= 0.4 },
+  { hero: null, rw: 'met_void', txt: 'Any hero: Meteor evolved, 3 skills or fewer.', ok: () => evoOf('meteoro') && Object.keys(P.skills).length <= 3 },
+  { hero: null, rw: 'met_blood', txt: 'Any hero: Meteor evolved, 15 hits or fewer.', ok: () => evoOf('meteoro') && RS.hits <= 15 },
+  { hero: 'heroi', rw: 'raio_blood', txt: 'Sorcerer: Arcane Missile deals 50% or more of your damage.', ok: () => shareOf('raio') >= 0.5 },
+  { hero: null, rw: 'raio_gold', txt: 'Any hero: Arcane Missile evolved.', ok: () => evoOf('raio') },
+  { hero: null, rw: 'rel_crimson', txt: 'Any hero: Chain Lightning deals 40% or more of your damage.', ok: () => shareOf('relampago') >= 0.4 },
+  { hero: null, rw: 'rel_void', txt: 'Any hero: Chain Lightning evolved, 20 hits or fewer.', ok: () => evoOf('relampago') && RS.hits <= 20 },
+  { hero: null, rw: 'lanca_shadow', txt: 'Any hero: Holy Lance deals 35% or more of your damage.', ok: () => shareOf('lanca') >= 0.35 },
+];
+const rwName = rw => { const k = SKINS.find(x => x.id === rw); if (k) return k.name; const m = rw.match(/^(\w+)_s(\d)$/); return m ? HSK[m[1]][m[2] - 1] : rw; };
+let runChal = [];
+function chalCheck() {
+  if (!P || wave < 15 || tunedRun) return;
+  for (const c of CHALS) {
+    if (META.unl[c.rw] || (c.hero && c.hero !== HERO.id)) continue;
+    let ok = false; try { ok = c.ok(); } catch (e) {}
+    if (!ok) continue;
+    META.unl[c.rw] = 1; runChal.push(rwName(c.rw)); saveMeta();
+    showBanner('CHALLENGE COMPLETE: ' + rwName(c.rw), '#e0b050'); SFX.play('levelup');
+  }
+}
+const SHEET0 = {};
+function setHeroSkin(hid) {
+  const n = META.hskin[hid] | 0;
+  if (!SHEET0[hid] && SHEETS[hid]) SHEET0[hid] = SHEETS[hid];
+  if (!n) { if (SHEET0[hid]) SHEETS[hid] = SHEET0[hid]; return; }
+  const img = new Image(); img.onload = () => { SHEETS[hid] = { img, w: tintCanvas(img, 'w'), b: tintCanvas(img, 'b'), i: tintCanvas(img, 'i') }; };
+  img.src = 'sprites/' + hid + '_s' + n + '.png?v=51';
+}
 // ---------- pets: ajudam a coletar cristais no começo (alcance curto e recarga) ----------
 const PETS = [
   { id: 'owl', name: 'Owl', row: 8, fly: true, cost: 400, pct: 0.05, range: 380, cd: 4, speed: 360 },
@@ -1036,7 +1099,7 @@ function drawPet() {
   ctx.imageSmoothingEnabled = true;
 }
 
-const skinOf = skill => { const id = META.skins.eq[skill]; return id ? SKINS.find(k => k.id === id) : null; };
+const skinOf = skill => { const id = META.skins.eq[skill]; return id && META.unl[id] ? SKINS.find(k => k.id === id) : null; };
 
 // =====================================================================
 // ícones (desenhados em canvas, gerados uma vez)
@@ -1909,6 +1972,7 @@ function newGame() {
   P = { x: 0, y: 0, r: 13, hp: 100, maxHp: 100, speed: 175, regen: 0, magnet: 80, dmgMul: 1, cdMul: 1, area: 1, armor: 0,
         lvl: 1, xp: 0, next: xpNeed(1), fx: 1, fy: 0, inv: 0, hurt: 0, walk: 0, slowT: 0, skills: {}, passives: {} };
   P.skills[HERO.skill] = { lvl: 1, t: 0.3, evo: false };
+  RS = { hits: 0, pots: 0, minHp: 1 }; runChal = []; setHeroSkin(HERO.id);
   // atributos base + talentos
   P.crit = 0.05 + ml('olho') * 0.02; P.critDmg = 1.5 + ml('golpe') * 0.15; P.miss = Math.max(0, 0.04 - ml('precisao') * 0.01);
   P.evade = ml('reflexo') * 0.02; P.xpMul = 1 + ml('sabio') * 0.06; P.rerolls = ml('destino'); P.banish = 1; P.banned = {}; P.cards = 3 + ml('heranca');
@@ -1926,7 +1990,7 @@ function newGame() {
   P.equip = {}; P.bag = []; P.beltMax = 4 + ml('bolsa'); P.belt = Array(2 + ml('cinto')).fill(1); P.onKill = 0; P.potT = 0; P.potRate = 0; drops = [];
   $('invBtn').classList.remove('new'); renderBelt();
   HERO.apply(); P.hp = P.maxHp;
-  P.dropMul = 1; P.startCards = 0; P.lootCd = 0; tunedRun = tuneChanged(); $('tuneBadge').style.display = tunedRun ? 'block' : 'none';
+  P.dropMul = 1; P.bossDmg = 0; P.eliteDmg = 0; P.leech = 0; P.lowDmg = 0; P.fullDmg = 0; P.soulMul = 0; P.dr = 0; P.startCards = 0; P.lootCd = 0; tunedRun = tuneChanged(); $('tuneBadge').style.display = tunedRun ? 'block' : 'none';
   for (const id of RUNBOOST) { const b = BOOSTS.find(x => x.id === id); if (b) b.apply(); }
   P.boosts = RUNBOOST.slice(); RUNBOOST = [];
   P.soul = null; P.soulHp = 0; if (META.slEq != null && META.slEq >= 0 && soulOwned(META.slEq)) { P.soul = META.slEq; applySoul(P.soul, 1); }
@@ -2245,11 +2309,13 @@ function hurt(e, base, kx, ky, dot) {
   const ny = e.y - spriteH(e.type) * (e.r / ET[e.type].r) * 1.05;
   if (!dot && Math.random() < P.miss) { addNum(e.x + rand(-6, 6), ny, 'MISS', '#9a9a9a', 11); return; }
   const crit = Math.random() < P.crit;
-  let d = Math.max(1, Math.round(base * P.dmgMul * TUNE.dmg * (crit ? P.critDmg : 1)));
+  const cond = 1 + ((e.boss ? P.bossDmg : 0) + (e.champ ? P.eliteDmg : 0) + (P.hp < P.maxHp * 0.5 ? P.lowDmg : 0) + (P.hp >= P.maxHp * 0.9 ? P.fullDmg : 0)) / 100;
+  let d = Math.max(1, Math.round(base * P.dmgMul * cond * TUNE.dmg * (crit ? P.critDmg : 1)));
   d = Math.max(1, Math.round(d / (e.boss ? TUNE.bossHp : e.champ ? TUNE.blueHp : TUNE.mobHp)));
   if (e.armor > 0) { e.armor -= d; d = Math.max(1, Math.round(d * 0.2)); if (e.armor <= 0) { e.armor = 0; showBanner('THE GOLEM\'S ARMOR SHATTERS!', '#e0b050'); spark(e.x, e.y, '#bbb', 40, 300, .8, 4, 300); shake = .3; } }
   recDmg(SRC || 'other', Math.min(d, Math.max(0, e.hp)), !!dot, e.boss);
   e.hp -= d; e.flash = crit ? 0.11 : 0.07;
+  if (P.leech && !dot && time >= (P.leechT || 0)) { P.leechT = time + 0.15; P.hp = Math.min(P.maxHp, P.hp + Math.min(3, d * P.leech / 100)); }
   if (!e.boss && e.type !== 'ovo') lastHit = { e, t: time };
   if (FAM[e.type]) SFX.play('hurt_' + FAM[e.type]);
   if (crit) addNum(e.x + rand(-8, 8), ny - 6, d + '!', '#ffd23a', 18, true);
@@ -2301,11 +2367,11 @@ function kill(e) {
 }
 function damagePlayer(d, src) {
   if (P.inv > 0 || state !== 'play' || winT >= 0) return;   // final boss morto: sem dano durante a animacao de vitoria
-  d *= MAPC.dmg * DG.dmg * (P.takenMul || 1) * TUNE.taken * (src && typeof src === 'object' ? (src.boss ? TUNE.bossDmg : TUNE.mobDmg) : 1);
+  d *= (1 - Math.min(40, P.dr || 0) / 100) * MAPC.dmg * DG.dmg * (P.takenMul || 1) * TUNE.taken * (src && typeof src === 'object' ? (src.boss ? TUNE.bossDmg : TUNE.mobDmg) : 1);
   const ny = P.y - 34 * VS;
   if (Math.random() < Math.min(0.75, P.evade)) { P.inv = 0.25; addNum(P.x + rand(-6, 6), ny, 'DODGE', '#7fe0ff', 12, false, true); SFX.play('dodge'); return; }
   let dmg = Math.max(1, Math.round(d - P.armor));
-  P.inv = 0.35;
+  P.inv = 0.35; RS.hits++;
   if (P.thorn > 0) {
     let t = src && src.hp !== undefined && !src.dead ? src : null;
     if (!t) { let bd = 170 * 170; for (const o of enemies) { if (o.dead) continue; const q = (o.x - P.x) ** 2 + (o.y - P.y) ** 2; if (q < bd) { bd = q; t = o; } } }
@@ -2588,6 +2654,7 @@ function bossAI(e, dt, dx, dy, d) {
 // =====================================================================
 function update(dt) {
   musicTick(dt);
+  if (P && state === 'play' && P.maxHp > 0) RS.minHp = Math.min(RS.minHp, P.hp / P.maxHp);
   petUpdate(dt);
   navUpdate(dt);
   time += dt; realT += dt;
@@ -2603,7 +2670,7 @@ function update(dt) {
   }
   if (ARENA) { arenaUpdate(dt); spawnT = 1; champT = 30; gemT = 5; }
   else if (nw !== wave) {
-    wave = nw;
+    wave = nw; if (wave >= 15) chalCheck();
     if (wave === 25 && ARENA_DEF[MAPI]) enterArena(ARENA_DEF[MAPI]);
     else if (BOSS_BY_WAVE[wave]) spawnBoss(BOSS_BY_WAVE[wave]);
     else showBanner('WAVE ' + wave, '#c9b27a');
@@ -3863,20 +3930,48 @@ const AFX = [
   { id: 'esq', r: [2, 5], pre: 'Elusive', suf: 'of Shadows' },
   { id: 'abate', r: [1, 3], pre: 'Vampiric', suf: 'of the Vampire' },
   { id: 'thorn', r: [15, 40], pre: 'Spiked', suf: 'of Thorns', only: ['escudo', 'armadura'] },
+  { id: 'bossd', r: [6, 20] }, { id: 'elited', r: [6, 20] }, { id: 'leech', r: [1, 3] }, { id: 'lowd', r: [8, 25] },
+  { id: 'fulld', r: [6, 18] }, { id: 'souls', r: [5, 15] }, { id: 'find', r: [8, 25] }, { id: 'dr', r: [2, 6] },
 ];
+const DOWN = [{ id: 'vel', r: [3, 8] }, { id: 'vida', r: [10, 30] }, { id: 'dmg', r: [4, 10] }, { id: 'cdr', r: [3, 8] }, { id: 'area', r: [4, 10] }, { id: 'xp', r: [4, 10] }, { id: 'regen', r: [0.3, 0.8], dec: 1 }];
+const sgn = v => (v > 0 ? '+' : '') + v;
 const MODTXT = {
-  dmg: v => `${v > 0 ? '+' : ''}${v}% damage`, vida: v => `+${v} max life`, regen: v => `+${String(v)} life per second`,
-  arm: v => `-${v} damage taken per hit`, vel: v => `${v > 0 ? '+' : ''}${v}% speed`, area: v => `+${v}% skill area`,
-  cdr: v => `-${v}% cooldown`, crit: v => `+${v}% critical chance`, critd: v => `+${v}% critical damage`, xp: v => `+${v}% experience`,
-  ima: v => `+${v}% pickup radius`, esq: v => `+${v}% evasion chance`, abate: v => `+${v} life per kill`, thorn: v => `reflects ${v}% of damage taken`
+  dmg: v => `${sgn(v)}% damage`, vida: v => `${sgn(v)} max life`, regen: v => `${sgn(v)} life per second`,
+  arm: v => `-${v} damage taken per hit`, vel: v => `${sgn(v)}% speed`, area: v => `${sgn(v)}% skill area`,
+  cdr: v => v >= 0 ? `-${v}% cooldown` : `+${-v}% cooldown`, crit: v => `${sgn(v)}% critical chance`, critd: v => `${sgn(v)}% critical damage`, xp: v => `${sgn(v)}% experience`,
+  ima: v => `${sgn(v)}% pickup radius`, esq: v => `${sgn(v)}% evasion chance`, abate: v => `+${v} life per kill`, thorn: v => `reflects ${v}% of damage taken`,
+  bossd: v => `+${v}% damage to bosses`, elited: v => `+${v}% damage to champions`, leech: v => `${v}% of damage dealt returns as life`,
+  lowd: v => `+${v}% damage below half life`, fulld: v => `+${v}% damage while above 90% life`, souls: v => `+${v}% souls at end of run`,
+  find: v => `+${v}% item find`, dr: v => `-${v}% damage taken`
 };
-const IMPL2 = { escudo: [['arm', 2, 4], ['thorn', 20, 45]] };
 const WCLS = { h2: [0, 1, 2, 3, 5, 7, 8, 9, 10, 11], h1: [4, 6, 56, 57], wand: [58, 59] };
 const WNAME = { 56: 'Dagger', 57: 'Hand Axe', 58: 'Bone Wand', 59: 'Crystal Wand' };
-const IMPL = {  elmo: ['vida', 10, 25], armadura: ['arm', 1, 3], luvas: ['crit', 1, 3], botas: ['vel', 3, 6] };
-const RARE_N = { escudo: ['Bulwark', 'Aegis', 'Ward', 'Rampart'], wand: ['Spire', 'Focus', 'Wisp', 'Conduit'], arma: ['Reaver', 'Bite', 'Edge', 'Wrath'], elmo: ['Crown', 'Visage', 'Helm'], amuleto: ['Talisman', 'Eye', 'Medallion'], armadura: ['Cuirass', 'Carapace', 'Hide'],
-  luvas: ['Claws', 'Hands', 'Fists'], anel: ['Loop', 'Band', 'Circle'], botas: ['Stride', 'Tread', 'Trail'] };
-const RARE_S = ['of Agony', 'of Ruin', 'of Blood', 'of Ashes', 'of Darkness', 'of Bone', 'of Torment', 'of Fury', 'of the Raven', 'of Plague', 'of the Abyss', 'of Storms'];
+// implicito sorteado entre varias opcoes por tipo (o mesmo item base nao traz sempre o mesmo status)
+const IMPLX = {
+  elmo: [[['vida', 10, 25]], [['arm', 1, 2]], [['xp', 4, 9]], [['ima', 10, 25]], [['esq', 1, 3]]],
+  armadura: [[['arm', 1, 3]], [['vida', 12, 30]], [['regen', 0.3, 0.8, 1]], [['dr', 1, 3]]],
+  luvas: [[['crit', 1, 3]], [['dmg', 3, 7]], [['critd', 6, 14]], [['cdr', 2, 5]], [['leech', 1, 1]]],
+  botas: [[['vel', 3, 6]], [['ima', 12, 28]], [['esq', 1, 3]], [['regen', 0.2, 0.6, 1]], [['find', 4, 10]]],
+  escudo: [[['arm', 2, 4], ['thorn', 20, 45]], [['arm', 1, 3], ['vida', 15, 35]], [['vida', 20, 45], ['esq', 1, 3]], [['dr', 2, 4], ['thorn', 10, 25]]],
+};
+// nomes de base alternativos (so o icone e fixo; o nome nao diz o que o item faz)
+const ALT = {
+  h2: ['Bardiche', 'Glaive', 'Halberd', 'Claymore', 'Zweihander', 'Maul', 'Flail', 'Pike', 'Voulge', 'Warhammer'],
+  h1: ['Falchion', 'Cutlass', 'Hatchet', 'Cudgel', 'Stiletto', 'Sabre', 'Spiked Club', 'Shortsword', 'Cleaver', 'Rapier'],
+  wand: ['Rod', 'Scepter', 'Fetish', 'Femur Wand', 'Orb Wand', 'Sigil Wand'],
+  elmo: ['Casque', 'Barbute', 'Sallet', 'Armet', 'Coif', 'Circlet', 'Cowl', 'Kettle Hat', 'Skullcap', 'Mask'],
+  armadura: ['Brigandine', 'Hauberk', 'Jerkin', 'Breastplate', 'Cuirass', 'Vestments', 'Robes', 'Lamellar', 'Coat of Plates', 'Surcoat'],
+  luvas: ['Mitts', 'Handguards', 'Vambraces', 'Grips', 'Wraps', 'Knuckles', 'Manicles'],
+  botas: ['Sabatons', 'Treads', 'Sandals', 'Hobnails', 'Striders', 'Shoes', 'Wraps'],
+  anel: ['Band', 'Signet', 'Loop', 'Coil', 'Seal', 'Circle', 'Twist', 'Knot', 'Ring'],
+  amuleto: ['Pendant', 'Locket', 'Talisman', 'Charm', 'Totem', 'Relic', 'Fetish', 'Choker', 'Amulet'],
+  escudo: ['Buckler', 'Targe', 'Pavise', 'Tower Shield', 'Bulwark', 'Round Shield', 'Aspis', 'Heater'],
+};
+const FL_P = ['Ancient', 'Wicked', 'Gilded', 'Cursed', 'Hallowed', 'Rusted', 'Ashen', 'Gleaming', 'Forsaken', 'Tarnished', 'Crude', 'Ornate', 'Jagged', 'Blessed', 'Grim', 'Pale', 'Burning', 'Frozen', 'Silent', 'Howling', 'Restless', 'Veiled', 'Splintered', 'Brazen', 'Hollow', 'Verdant', 'Sunken', 'Twisted', 'Obsidian', 'Ivory', 'Crimson', 'Umbral', 'Wretched', 'Stalwart', 'Defiant', 'Shattered', 'Mournful', 'Dusky', 'Savage', 'Elder'];
+const FL_S = ['of Dusk', 'of the Wolf', 'of Embers', 'of Winter', 'of Echoes', 'of the Hunt', 'of Sorrow', 'of the Deep', 'of Thunder', 'of Ruin', 'of the Crow', 'of Salt', 'of Vigil', 'of the Marsh', 'of Cinders', 'of the Pale Moon', 'of Dread', 'of the Forge', 'of Hollow Men', 'of the Serpent', 'of Old Wars', 'of the Lantern', 'of Thorns', 'of the Tide', 'of Gloom', 'of the Stag', 'of Iron Oaths', 'of the Long Night', 'of Wasps', 'of the Gallows'];
+const RARE_N = { escudo: ['Bulwark', 'Aegis', 'Ward', 'Rampart', 'Bastion', 'Redoubt', 'Palisade', 'Gatekeeper'], wand: ['Spire', 'Focus', 'Wisp', 'Conduit', 'Whisper', 'Lash', 'Vessel', 'Brand'], arma: ['Reaver', 'Bite', 'Edge', 'Wrath', 'Cleaver', 'Fang', 'Splitter', 'Verdict', 'Harrow', 'Thirst'], elmo: ['Crown', 'Visage', 'Helm', 'Gaze', 'Brow', 'Mask', 'Halo', 'Crest'], amuleto: ['Talisman', 'Eye', 'Medallion', 'Heart', 'Tear', 'Sigil', 'Omen', 'Witness'], armadura: ['Cuirass', 'Carapace', 'Hide', 'Shell', 'Mantle', 'Vigil', 'Husk', 'Embrace'],
+  luvas: ['Claws', 'Hands', 'Fists', 'Grasp', 'Clutch', 'Talons', 'Knuckles'], anel: ['Loop', 'Band', 'Circle', 'Coil', 'Knot', 'Noose', 'Halo', 'Vow'], botas: ['Stride', 'Tread', 'Trail', 'Pace', 'Footfall', 'March', 'Tracks'] };
+const RARE_S = FL_S;
 const UNIQ = [
   { name: 'Crown of the Fallen King', type: 'elmo', ic: 3, mods: { vida: 40, dmg: 15, abate: 2 } },
   { name: 'Staff of Azgoth', type: 'arma', ic: 11, h2: 1, mods: { dmg: 35, cdr: 10, area: 10 } },
@@ -3889,6 +3984,37 @@ const UNIQ = [
   { name: 'Wanderer\'s Steps', type: 'botas', ic: 4, mods: { vel: 18, ima: 40, esq: 3 } },
   { name: 'Bloodied Claws', type: 'luvas', ic: 2, mods: { crit: 7, critd: 30, abate: 2 } },
   { name: 'Ring of the Storm', type: 'anel', ic: 8, mods: { area: 18, cdr: 8, regen: 1 } },
+  { name: 'Gravewind Scythe', type: 'arma', ic: 8, mods: { dmg: 30, area: 14, critd: 20, vel: -5 } },
+  { name: 'Cindermaw Greatsword', type: 'arma', ic: 5, mods: { dmg: 28, bossd: 25, lowd: 20 } },
+  { name: 'Whisperfang', type: 'arma', ico: 57, base: 'Hand Axe', mods: { crit: 10, leech: 3, vel: 8, vida: -20 } },
+  { name: 'Oathbreaker', type: 'arma', ico: 4, base: 'Long Sword', mods: { dmg: 22, elited: 30, arm: 2 } },
+  { name: 'Stormcaller Rod', type: 'arma', ico: 58, base: 'Bone Wand', wand: 1, mods: { cdr: 18, area: 14, crit: 5, dr: 6 } },
+  { name: 'Hexroot Staff', type: 'arma', ic: 1, mods: { regen: 2, area: 16, xp: 15, dmg: 12 } },
+  { name: 'Bonegrinder', type: 'arma', ico: 6, base: 'Mace', mods: { dmg: 26, bossd: 20, vel: -8 } },
+  { name: 'Twinfang Lament', type: 'arma', ic: 9, mods: { dmg: 24, critd: 45, crit: 6, vida: -35 } },
+  { name: 'Aegis of Embers', type: 'escudo', ico: 61, base: 'Kite Shield', mods: { arm: 5, dr: 12, esq: 3 } },
+  { name: 'Gravebloom Ward', type: 'escudo', ico: 60, base: 'Buckler', mods: { esq: 8, vel: 10, thorn: 40 } },
+  { name: 'Maw of the Deep', type: 'escudo', ico: 62, base: 'Spiked Shield', mods: { thorn: 70, leech: 3, vida: 40, vel: -6 } },
+  { name: 'Crownless Visage', type: 'elmo', ic: 2, mods: { xp: 25, find: 25, vida: -20 } },
+  { name: 'Hood of Whispers', type: 'elmo', ic: 4, mods: { esq: 7, crit: 6, ima: 30 } },
+  { name: 'Helm of the Unbowed', type: 'elmo', ic: 1, mods: { dr: 15, vida: 50, regen: 1, dmg: -8 } },
+  { name: 'Wizard\'s Folly', type: 'elmo', ic: 5, mods: { cdr: 14, area: 14, dmg: 14, vida: -30 } },
+  { name: 'Shroud of a Thousand Eyes', type: 'armadura', ic: 6, mods: { esq: 6, vida: 30, crit: 4, find: 15 } },
+  { name: 'Emberplate', type: 'armadura', ic: 5, mods: { arm: 5, thorn: 60, regen: 1, vel: -8 } },
+  { name: 'Mantle of the Wanderer King', type: 'armadura', ic: 7, mods: { xp: 20, vel: 10, souls: 15, dr: 6 } },
+  { name: 'Crystal Bulwark', type: 'armadura', ic: 8, mods: { dr: 18, vida: 70, cdr: -10 } },
+  { name: 'Gauntlets of Ruin', type: 'luvas', ic: 2, mods: { dmg: 18, critd: 30, lowd: 25 } },
+  { name: 'Thieving Hands', type: 'luvas', ic: 0, mods: { find: 30, ima: 50, crit: 4, leech: 2 } },
+  { name: 'Boots of the Gravewalker', type: 'botas', ic: 3, mods: { vel: 14, regen: 1, souls: 12, fulld: 20 } },
+  { name: 'Sabatons of Pursuit', type: 'botas', ic: 2, mods: { vel: 16, elited: 25, dr: 6, vida: -15 } },
+  { name: 'Seal of the Bloodmoon', type: 'anel', ic: 0, mods: { leech: 5, critd: 25, lowd: 30 } },
+  { name: 'Ring of Endless Winter', type: 'anel', ic: 4, mods: { cdr: 12, area: 12, dr: 8, xp: -8 } },
+  { name: 'Gambler\'s Band', type: 'anel', ic: 6, mods: { find: 40, souls: 20, dmg: -10, crit: 5 } },
+  { name: 'Loop of the Titan Slayer', type: 'anel', ic: 7, mods: { bossd: 35, elited: 20, vel: -6 } },
+  { name: 'Eye of the Hollow Sovereign', type: 'amuleto', ic: 3, mods: { bossd: 28, critd: 35, vida: -25 } },
+  { name: 'Soulweaver\'s Pendant', type: 'amuleto', ic: 0, mods: { souls: 25, xp: 18, regen: 2 } },
+  { name: 'Heart of Embers', type: 'amuleto', ic: 5, mods: { fulld: 30, vida: 45, leech: 3 } },
+  { name: 'Talisman of the Last Breath', type: 'amuleto', ic: 7, mods: { lowd: 40, dr: 10, esq: 5 } },
 ];
 const adj = (w, g) => { if (g.includes('f') && w.endsWith('o')) w = w.slice(0, -1) + 'a'; if (g.includes('p')) w += 's'; return w; };
 function lootDrop(x, y, rar) {
@@ -3908,6 +4034,7 @@ function rollRar(boost) {
 }
 function makeItem(rar, type) {
   const lm = (1 + wave * 0.04) * (1 + MAPI * 0.35) * (1 + DNG * 0.08);   // itens acompanham a forca do reino e do Danger
+  const rollN = (lo, hi, dec) => -roll(lo, hi, dec);
   const roll = (lo, hi, dec) => { const v = (lo + Math.random() * (hi - lo)) * lm; return dec ? Math.round(v * 10) / 10 : Math.max(1, Math.round(v)); };
   if (rar === 'unique') {
     const u = pick(UNIQ), mods = {};
@@ -3920,24 +4047,24 @@ function makeItem(rar, type) {
   if (type === 'arma') {
     wcls = pick(['h2', 'h2', 'h1', 'h1', 'wand']);
     const ids = WCLS[wcls], tr = Math.min(ids.length - 1, Math.floor(Math.random() * Math.min(ids.length, 2 + wave / 4)));
-    ic = ids[tr]; base = WNAME[ic] || IBASE.arma.find(x => x[0] === ic)[1]; tier = tr;
+    ic = ids[tr]; base = pick([WNAME[ic] || (IBASE.arma.find(x => x[0] === ic) || [0, 'Staff'])[1], ...ALT[wcls], ...ALT[wcls]]); tier = tr;
   } else {
     const L = IBASE[type]; tier = Math.min(L.length - 1, Math.floor(Math.random() * Math.min(L.length, 3 + wave / 3)));
-    [ic, base] = L[tier];
+    [ic, base] = L[tier]; base = pick([base, ...ALT[type], ...ALT[type]]);
   }
   const it = { type, rar, ic, base, name: base, mods: {}, h2: wcls === 'h2', wand: wcls === 'wand' };
   const tm = 1 + tier * 0.12;
   if (wcls === 'h2') it.mods.dmg = roll(10 * tm, 18 * tm);
   else if (wcls === 'h1') it.mods.dmg = roll(5 * tm, 9 * tm);
   else if (wcls === 'wand') it.mods.cdr = Math.min(14, roll(5 * tm, 9 * tm));
-  else if (IMPL2[type]) for (const [k, lo, hi] of IMPL2[type]) it.mods[k] = roll(lo * tm, hi * tm);
-  else if (IMPL[type]) { const [k, lo, hi] = IMPL[type]; it.mods[k] = roll(lo * tm, hi * tm); }
+  else if (IMPLX[type]) for (const [k, lo, hi, dec] of pick(IMPLX[type])) it.mods[k] = roll(lo * tm, hi * tm, dec);
   const n = rar === 'normal' ? 0 : rar === 'magic' ? 1 + (Math.random() < 0.5 ? 1 : 0) : 3 + (Math.random() < 0.4 ? 1 : 0);
   const pool = AFX.filter(a => !a.only || a.only.includes(type)), used = [];
-  for (let i = 0; i < n; i++) { const a = pool.splice((Math.random() * pool.length) | 0, 1)[0]; it.mods[a.id] = Math.round(((it.mods[a.id] || 0) + roll(a.r[0], a.r[1], a.dec)) * 10) / 10; used.push(a); }
-  const g = GEN[type];
-  if (rar === 'magic') it.name = (used[1] ? used[1].pre + ' ' : '') + base + ' ' + used[0].suf;
-  else if (rar === 'rare') it.name = pick(RARE_N[wcls === 'wand' ? 'wand' : type]) + ' ' + pick(RARE_S);
+  const dn = rar !== 'normal' && Math.random() < (rar === 'rare' ? 0.35 : 0.15), pm = dn ? 1.35 : 1;   // item de dois gumes: bonus maior + um defeito
+  for (let i = 0; i < n; i++) { const a = pool.splice((Math.random() * pool.length) | 0, 1)[0]; it.mods[a.id] = Math.round(((it.mods[a.id] || 0) + roll(a.r[0] * pm, a.r[1] * pm, a.dec)) * 10) / 10; used.push(a); }
+  if (dn) { const cand = DOWN.filter(d => !(d.id in it.mods) || it.mods[d.id] < 0 || true), d = pick(cand); if (!(d.id in it.mods) || it.mods[d.id] < 0) it.mods[d.id] = Math.round(rollN(d.r[0], d.r[1], d.dec) * 10) / 10; }
+  if (rar === 'magic') { const q = Math.random(); it.name = q < 0.4 ? pick(FL_P) + ' ' + base : q < 0.75 ? base + ' ' + pick(FL_S) : pick(FL_P) + ' ' + base + ' ' + pick(FL_S); }
+  else if (rar === 'rare') { const nn = pick(RARE_N[wcls === 'wand' ? 'wand' : type]), q = Math.random(); it.name = q < 0.35 ? pick(FL_P) + ' ' + nn : q < 0.7 ? nn + ' ' + pick(FL_S) : pick(FL_P) + ' ' + nn + ' ' + pick(FL_S); }
   return it;
 }
 function dropItem(x, y, rar, type, unique) {
@@ -3965,6 +4092,14 @@ function applyMods(m, sg) {
     else if (k === 'esq') P.evade += v / 100;
     else if (k === 'abate') P.onKill += v;
     else if (k === 'thorn') P.thorn = (P.thorn || 0) + v;
+    else if (k === 'bossd') P.bossDmg = (P.bossDmg || 0) + v;
+    else if (k === 'elited') P.eliteDmg = (P.eliteDmg || 0) + v;
+    else if (k === 'leech') P.leech = (P.leech || 0) + v;
+    else if (k === 'lowd') P.lowDmg = (P.lowDmg || 0) + v;
+    else if (k === 'fulld') P.fullDmg = (P.fullDmg || 0) + v;
+    else if (k === 'souls') P.soulMul = (P.soulMul || 0) + v;
+    else if (k === 'find') P.dropMul += v / 100;
+    else if (k === 'dr') P.dr = (P.dr || 0) + v;
   }
 }
 const ICO_ROWS = 4;
@@ -3976,7 +4111,7 @@ function drawIcon(ic, x, y, sz) {
   ctx.imageSmoothingEnabled = true;
 }
 // compara o item da mochila com o equipado: o que muda nos status se equipar
-const STAT_LBL = { dmg: ['Damage', '%'], vida: ['Max life', ''], regen: ['Life regen', '/s'], arm: ['Armor', ''], vel: ['Speed', '%'], area: ['Skill area', '%'], cdr: ['Cooldown reduction', '%'], crit: ['Crit chance', '%'], critd: ['Crit damage', '%'], xp: ['Experience', '%'], ima: ['Pickup radius', '%'], esq: ['Evasion', '%'], abate: ['Life per kill', ''], thorn: ['Thorns', '%'] };
+const STAT_LBL = { dmg: ['Damage', '%'], vida: ['Max life', ''], regen: ['Life regen', '/s'], arm: ['Armor', ''], vel: ['Speed', '%'], area: ['Skill area', '%'], cdr: ['Cooldown reduction', '%'], crit: ['Crit chance', '%'], critd: ['Crit damage', '%'], xp: ['Experience', '%'], ima: ['Pickup radius', '%'], esq: ['Evasion', '%'], abate: ['Life per kill', ''], thorn: ['Thorns', '%'], bossd: ['Boss damage', '%'], elited: ['Champion damage', '%'], leech: ['Life leech', '%'], lowd: ['Damage below half life', '%'], fulld: ['Damage above 90% life', '%'], souls: ['Souls', '%'], find: ['Item find', '%'], dr: ['Damage reduction', '%'] };
 function cmpHTML(nw, cur) {
   const keys = [...new Set([...Object.keys(nw.mods), ...Object.keys(cur.mods)])], rows = [];
   for (const k of keys) {
@@ -4097,7 +4232,7 @@ function renderBelt() {
 }
 function drinkPotion(i) {
   if (state !== 'play' || !P.belt || !P.belt.length) return;
-  P.belt.pop(); P.potT = 1.5; SFX.play('potion'); P.potRate = P.maxHp * 0.4 / 1.5 * (P.healMul || 1) * (1 + ml('alquimia') * 0.15);
+  P.belt.pop(); RS.pots++; P.potT = 1.5; SFX.play('potion'); P.potRate = P.maxHp * 0.4 / 1.5 * (P.healMul || 1) * (1 + ml('alquimia') * 0.15);
   spark(P.x, P.y - 20, '#ff4a4a', 16, 80, .7, 3, -60); renderBelt();
 }
 {
@@ -4268,9 +4403,10 @@ function gameOver(win) {
   $('stats').innerHTML = `<span>Time</span><b>${fmtTime(realT)}</b><span>Level</span><b>${P.lvl}</b><span>Kills</span><b>${kills}</b><span>Wave</span><b>${wave}</b>${DNG ? `<span>Danger</span><b>${DNG} · ${DANGER[DNG].name}</b>` : ''}<span>Best</span><b>${fmtTime(b.t)}${b.win ? ' (victory)' : ''}${isBest ? ' ★' : ''}</b>`;
   $('dmOver').innerHTML = meterHTML(false);
   const sT = Math.floor(realT / 10), sK = Math.floor(kills / 25), sL = P.lvl * 2, sB = bossKills * 25, sW = win ? 100 : 0;
-  const raw = sT + sK + sL + sB + sW, mult = MAPC.souls * DG.souls * TUNE.souls * 0.2 * (1 + ml('ganancia') * 0.08);
+  const raw = sT + sK + sL + sB + sW, mult = MAPC.souls * DG.souls * TUNE.souls * 0.2 * (1 + ml('ganancia') * 0.08) * (1 + (P.soulMul || 0) / 100);
   const souls = Math.round(raw * mult);
-  let unlockMsg = '';
+  chalCheck();
+  let unlockMsg = runChal.length ? 'Challenge complete — skin unlocked: ' + runChal.join(', ') : '';
   if (win && MAPI === (META.mapMax || 0) && MAPI < MAPS.length - 1) { META.mapMax = MAPI + 1; unlockMsg = 'New realm unlocked: ' + MAPS[MAPI + 1].name; }
   if (win && DNG < DANGER.length - 1 && dangerMax(MAPI) === DNG) { META.dng = META.dng || {}; META.dng[MAPI] = DNG + 1; unlockMsg += (unlockMsg ? ' · ' : '') + 'Danger ' + (DNG + 1) + ' unlocked in ' + MAPS[MAPI].name; }
   if (win) { META.sl = META.sl || []; if (!META.sl.includes(MAPI)) { META.sl.push(MAPI); if (META.slEq == null || META.slEq < 0) META.slEq = MAPI; unlockMsg += (unlockMsg ? ' · ' : '') + SOULS[MAPI].n + ' obtained (' + SOULS[MAPI].d + ')'; } }
@@ -4352,20 +4488,34 @@ function renderPets() {
   });
 }
 function renderSkins() {
+  const txtOf = rw => (CHALS.find(c => c.rw === rw) || {}).txt || '';
   let h = '';
   for (const k of SKINS) {
-    const own = META.skins.owned.includes(k.id), eq = META.skins.eq[k.skill] === k.id, can = META.souls >= k.cost;
-    h += `<button class="skin${own ? ' own' : ''}${eq ? ' eq' : ''}${!own && !can ? ' no' : ''}" data-k="${k.id}"><canvas width="56" height="56"></canvas><span><b>${k.name}</b><small>${SK[k.skill].name}<br>${eq ? 'EQUIPPED · click to remove' : own ? 'Owned · click to equip' : k.cost + ' souls'}</small></span></button>`;
+    const own = !!META.unl[k.id], eq = META.skins.eq[k.skill] === k.id;
+    h += `<button class="skin${own ? ' own' : ' no'}${eq ? ' eq' : ''}" data-k="${k.id}"><canvas width="56" height="56"></canvas><span><b>${k.name}</b><small>${SK[k.skill].name}<br>${own ? (eq ? 'EQUIPPED · click to remove' : 'Unlocked · click to equip') : 'Challenge: ' + txtOf(k.id)}</small></span></button>`;
   }
   $('skins').innerHTML = h;
   $('skins').querySelectorAll('.skin').forEach(el => {
     const k = SKINS.find(x => x.id === el.dataset.k); skinPreview(el.querySelector('canvas'), k);
     el.onclick = () => {
-      const own = META.skins.owned.includes(k.id);
-      if (!own) { if (META.souls < k.cost) return; META.souls -= k.cost; META.skins.owned.push(k.id); META.skins.eq[k.skill] = k.id; SFX.play('card'); }
-      else if (META.skins.eq[k.skill] === k.id) delete META.skins.eq[k.skill];
-      else META.skins.eq[k.skill] = k.id;
+      if (!META.unl[k.id]) return;
+      if (META.skins.eq[k.skill] === k.id) delete META.skins.eq[k.skill]; else META.skins.eq[k.skill] = k.id;
       saveMeta(); renderTree();
+    };
+  });
+  h = '';
+  for (const hr of HEROES) for (let n = 1; n <= 2; n++) {
+    const id = hr.id + '_s' + n, own = !!META.unl[id], eq = (META.hskin[hr.id] | 0) === n;
+    h += `<button class="skin${own ? ' own' : ' no'}${eq ? ' eq' : ''}" data-h="${hr.id}" data-n="${n}"><canvas width="56" height="56"></canvas><span><b>${HSK[hr.id][n - 1]}</b><small>${hr.name}<br>${own ? (eq ? 'EQUIPPED · click for the default look' : 'Unlocked · click to equip') : 'Challenge: ' + txtOf(id)}</small></span></button>`;
+  }
+  $('hskins').innerHTML = h;
+  $('hskins').querySelectorAll('.skin').forEach(el => {
+    const hid = el.dataset.h, n = +el.dataset.n, cv = el.querySelector('canvas'), g = cv.getContext('2d'), im = new Image();
+    im.onload = () => { g.imageSmoothingEnabled = false; g.drawImage(im, 0, 128, 64, 64, -4, -4, 64, 64); };
+    im.src = 'sprites/' + hid + '_s' + n + '.png?v=51';
+    el.onclick = () => {
+      if (!META.unl[hid + '_s' + n]) return;
+      META.hskin[hid] = (META.hskin[hid] | 0) === n ? 0 : n; saveMeta(); setHeroSkin(hid); renderTree();
     };
   });
 }
@@ -4382,8 +4532,7 @@ function resetTree() {
   let refund = 0;
   for (const b of TREE) for (const n of b.nodes) for (let i = 0; i < ml(n.id); i++) refund += nodeCost(n, i);
   for (const id of META.pets.owned) { const k = PETS.find(x => x.id === id); if (k) refund += k.cost; }
-  for (const id of META.skins.owned) { const k = SKINS.find(x => x.id === id); if (k) refund += k.cost; }
-  META.pets = { owned: [], eq: null }; META.skins = { owned: [], eq: {} };
+  META.pets = { owned: [], eq: null };
   META.souls += refund; META.nodes = {}; saveMeta(); resetArmed = false; $('treeReset').textContent = 'Refund everything'; renderTree();
 }
 
@@ -4401,8 +4550,8 @@ function renderSelect() {
   $('soulsSel').textContent = '✦ ' + META.souls + ' souls';
   $('heroGrid').innerHTML = HEROES.map(h => {
     const ok = own.has(h.id), sel = HERO.id === h.id;
-    return `<div class="hcard${sel ? ' sel' : ''}${ok ? '' : ' lock'}" data-h="${h.id}"><div class="pt" style="background-image:url(sprites/${h.id}.png)"></div><b>${h.name}</b>
-      <div class="sk1">${SK[h.skill].name}</div><div class="ds">${h.desc}</div>${ok ? '' : `<button class="buy" data-b="${h.id}" ${META.souls >= h.cost ? '' : 'disabled'}>Unlock · ${h.cost} souls</button>`}</div>`;
+    return `<div class="hcard${sel ? ' sel' : ''}${ok ? '' : ' lock'}" data-h="${h.id}"><div class="pt" style="background-image:url(sprites/${h.id}${META.hskin[h.id] ? '_s' + META.hskin[h.id] : ''}.png?v=51)"></div><b>${h.name}</b>
+      <div class="sk1">${SK[h.skill].name}</div><div class="ds">${h.desc}</div><div class="ds" style="color:#e0b050">Skins unlocked: ${(META.unl[h.id + '_s1'] ? 1 : 0) + (META.unl[h.id + '_s2'] ? 1 : 0)}/2</div>${ok ? '' : `<button class="buy" data-b="${h.id}" ${META.souls >= h.cost ? '' : 'disabled'}>Unlock · ${h.cost} souls</button>`}</div>`;
   }).join('');
   $('heroGrid').querySelectorAll('.hcard').forEach(el => el.onclick = e => {
     const h = HEROES.find(x => x.id === el.dataset.h);
@@ -4463,7 +4612,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
-  ['v39', 'Dec 1, 2026', 'Danger levels, impact and options', ['Tuning panel: press T (or Options > Tuning panel) to adjust XP, drops, mob and boss life and damage, blue mobs, spawn rate, your own damage and speed and more, live while you play. Settings are saved. Any change makes the run unranked.', 'Loot rework: common enemies now drop at most one item every 5 seconds, so a huge horde no longer buries the floor in items. The four loot upgrades now raise item QUALITY instead of adding more drops (Normal items turn into Magic, Magic into Rare, and so on), Normal items no longer drop (they become XP), and only Magic and better items show a name on the floor. Bosses and champions drop as before.', 'Ranking: wins faster than the game allows without Summon are rejected, and suspicious entries can now be hidden by the admin.', 'One-time tips appear at the right moment (controls, evolution, items, the final-room gate). Turn them off with Tips in Options.', 'Card Banish: once per run, on a level-up you can banish a NEW skill or passive card so it never shows again that run. The Soul Tree has a Unique Log listing which unique items you have found.', 'Each final boss now has its own look: Veshara drips poison, Skorrath orbits ice shards, Malgrath circles spectral wisps, Ignarok grows horns and rising embers, the Hollow Sovereign wears a crown of floating shards. Your hero gets a dark outline and a warm rim light so it matches the monsters.', 'Original names: final bosses, arenas, souls and elite bosses have new names of our own (Veshara, Skorrath, Malgrath, Ignarok, the Hollow Sovereign, the Glass Crypt, Throne of Ruin, Cinder Sanctum...). Gameplay and saves are unchanged.', 'Loot toast: picking up an item shows what goes up or down versus what you wear (press E or tap to equip). New option Auto-equip upgrades equips items that are better in every stat. Inventory has a Discard All Normal button.', 'High realms scale better: dropped items get +35% power per realm and +8% per Danger level, hearts heal at least 12% of your max life, Bone Shield absorbs more in harder realms, and Life Spring heals more as the realm gets tougher.', 'Performance options: a new Resolution setting (Auto, 100%, 75%, 50%) in Options, with Auto capping touch screens at 1.25x to save battery and frame rate, and Effects: Reduced now really lightens the load (no glow shadows, no full-screen saturation pass).', 'Camera now accounts for the bottom panel: the hero sits in the middle of the visible area, so you see more of the world below and threats from below show up sooner.', 'Standing still no longer works against crowds: each extra enemy touching you adds 15% to contact damage, up to +60%.', 'Gentler start: the enemy cap now grows with the wave (78 at wave 1, 190 at wave 5, 320 from wave 10), and the Summon Boss button stays hidden on the first waves and until you have earned 200 souls in total. The B key still works.', 'Balance: Multishot (Amazon) and Vengeful Spirits (Necromancer) are much stronger so the paid heroes no longer start behind the free Sorcerer, Multishot arrows pierce more, and Blessed Hammer is toned down by 25%.', 'Less visual noise: damage numbers now default to crits only (change it in Options), damage-over-time ticks only show on "All", at most 30 normal numbers at once, and the target bar appears only for champions, uniques and bosses.', 'Easier to find your hero in a horde: the hero no longer disappears while blinking after a hit (it fades instead), has a pale ring on the ground, and a faint silhouette shows through monsters in front of it.', 'Small fixes: the target bar shows Malgrath\'s Shade instead of an internal id, two unused sprites no longer cause 404 errors on load, and a boss-room cleanup bug was fixed.', 'The souls breakdown now adds up: it shows the raw sum, the multiplier applied (realm, Danger, bonuses) and the new balance.', 'Phone HUD fixed: smaller top buttons that no longer cover the timer, a smaller minimap, and the skill bar is visible again above the XP bar (it was squeezed to zero width).', 'Menu layout fixed: the logo is no longer cut off at the top and scales with screen height (also on landscape phones), and BEGIN stays pinned at the bottom of the hero screen.', 'Evasion fixed: the Evasion card can no longer lower your dodge chance, and total evasion is capped at 75%.', 'Damage meter fixed: Earth Spikes no longer counts as Thunder Strike, and shield Thorns no longer counts as Earth Spikes.', 'Fixed dying right after killing the final boss: the hero now takes no damage during the 2.5 s victory sequence.', 'Ranking order fixed: among victories the fastest time now ranks first (kills no longer come before time), so holding a boss alive to farm kills no longer helps.', 'Danger rankings: each Danger level (1-5) now has its own board, and saving a Danger run no longer shows a false "Could not submit" message. Older Danger scores stay on the old shared board, which is no longer shown.', 'Fixed potion keys (1-4) picking a card by accident: number keys are ignored for the first 0.6 s after a level-up screen opens and while held down.', 'Fixed XP landing far away: when the ground is full of gems, a kill now adds its XP to the nearest gem instead of a random one across the map, so levels come at a steady pace instead of in bursts.', 'Item details now fit the panel without scrolling: the comparison sits beside the item and the Souls list is tighter.', 'Two rankings: the normal one (no Summon Boss) and a separate ⚡ Summon ranking for runs that skipped waves with Summon Boss.', 'New fullscreen button next to pause (top right) for a more immersive view. It is hidden on browsers that cannot fullscreen a page, such as iPhone Safari.', 'Heroes were rebuilt with heavier, darker gear: iron plate for the Paladin and Barbarian, black leather and shoulder guards, tattered capes and hoods, dark metal gloves and boots.', 'The clock, score and ranking time now use real play time. Summoning a boss early or entering the final room no longer changes the displayed time. The final boss can only be summoned after every earlier boss is dead.', 'Weapons are now one-handed or two-handed. Two-handed weapons hit harder and take the shield slot; one-handed ones (daggers, hand axes, swords, maces) leave it free for a shield. New wands (Bone Wand, Crystal Wand) roll cooldown reduction instead of damage.', 'New shield slot with 4 shield types. Shields roll armor and Thorns: a share of the damage you take is reflected to the attacker, a tank build. Three new uniques: Wand of the Archmage, Fang of the Night and Wall of the Last Stand.', 'Chests from champion packs and bosses are now golden, glow and pulse, with a light beam, so they are easy to spot.', 'The inventory keeps one fixed size when you select items (it used to grow and shrink). The dragon and spider above the orbs are half size and peek out from behind them.', 'The final boss room no longer opens just because 12 minutes passed: you must have slain every earlier boss of the realm first. Until then the run holds at wave 24 and a reminder lists the bosses still alive.', 'Danger levels 1-5 for every realm: each one stacks a new penalty (more life, harder hits, faster spawns, bigger champion packs, faster enemies, scarcer hearts) and pays +25% souls per level. Win on a Danger level to unlock the next one in that realm.', 'Danger runs have their own ranking (the Danger button on the ranking screen).', 'Hit-stop on boss and champion kills, stronger flash on critical hits and bone chips on skeletons.', 'New options in the menu and pause screen: screen shake intensity, damage numbers (all, crits only, off), hit-stop on/off and reduced effects.', 'Balance pass from automated measurements: Meteor and Poison Cloud damage cut by 45%, Blessed Hammer and Blizzard by 20%, Holy Lance by up to 20% at high levels; Soul Drain, Thunder Strike and Earth Spikes +80%, Cyclone, Ricochet Blade and Frost Nova +50%.', 'Gloomhollow is brighter: a wider hero light, stronger lamps and a lighter night, with a cold drifting mist and a slow blood-red pulse at the screen edges to keep it ominous.', 'Inventory grown to 32 slots (4 rows), with the item details moved under the bag so the window no longer needs scrolling on regular screens with larger item icons, including the equipped ones, and redrawn with a gothic iron frame, a skull crest, carved sockets tinted by item rarity and a ghost of your hero behind the equipment.', 'New damage meter: damage by skill split into direct hits and damage over time, with the share going to bosses. Shown on the pause screen, the level-up screen (top 6) and the end-of-run screen.', 'Souls: the final boss of each realm drops a Soul the first time you defeat it. Souls go in the new slot beside the helm and carry over to every later run: Veshara +6% experience, Skorrath +10% life, Malgrath +25% damage, Ignarok +35% life, Prime Evil -12% cooldowns and +8% crit.', 'Item borders now show the grade at a glance: grey normal, blue magic, yellow rare, orange unique (with a glow).', 'HUD: carved stone reliefs and skull candles fill the empty sides of the bottom bar on wide screens (kept low contrast on purpose).', 'Final bosses of every realm now have 50% more life, for a longer last fight.']],
+  ['v39', 'Dec 1, 2026', 'Danger levels, impact and options', ['Items: names no longer reveal what an item does. Over 100 base names, random flavor words, 8 new affixes (boss and champion damage, life leech, low-life and full-life damage, souls, item find, damage reduction), random implicit stats, and double-edged items with a drawback. 31 new Unique items (42 in total). Challenges: skins can no longer be bought; every skill skin and two skins per hero (14) unlock by finishing a challenge, reaching wave 15 with a specific build. Souls spent on old skins were refunded. Tuning panel: press T (or Options > Tuning panel) to adjust XP, drops, mob and boss life and damage, blue mobs, spawn rate, your own damage and speed and more, live while you play. Settings are saved. Any change makes the run unranked.', 'Loot rework: common enemies now drop at most one item every 5 seconds, so a huge horde no longer buries the floor in items. The four loot upgrades now raise item QUALITY instead of adding more drops (Normal items turn into Magic, Magic into Rare, and so on), Normal items no longer drop (they become XP), and only Magic and better items show a name on the floor. Bosses and champions drop as before.', 'Ranking: wins faster than the game allows without Summon are rejected, and suspicious entries can now be hidden by the admin.', 'One-time tips appear at the right moment (controls, evolution, items, the final-room gate). Turn them off with Tips in Options.', 'Card Banish: once per run, on a level-up you can banish a NEW skill or passive card so it never shows again that run. The Soul Tree has a Unique Log listing which unique items you have found.', 'Each final boss now has its own look: Veshara drips poison, Skorrath orbits ice shards, Malgrath circles spectral wisps, Ignarok grows horns and rising embers, the Hollow Sovereign wears a crown of floating shards. Your hero gets a dark outline and a warm rim light so it matches the monsters.', 'Original names: final bosses, arenas, souls and elite bosses have new names of our own (Veshara, Skorrath, Malgrath, Ignarok, the Hollow Sovereign, the Glass Crypt, Throne of Ruin, Cinder Sanctum...). Gameplay and saves are unchanged.', 'Loot toast: picking up an item shows what goes up or down versus what you wear (press E or tap to equip). New option Auto-equip upgrades equips items that are better in every stat. Inventory has a Discard All Normal button.', 'High realms scale better: dropped items get +35% power per realm and +8% per Danger level, hearts heal at least 12% of your max life, Bone Shield absorbs more in harder realms, and Life Spring heals more as the realm gets tougher.', 'Performance options: a new Resolution setting (Auto, 100%, 75%, 50%) in Options, with Auto capping touch screens at 1.25x to save battery and frame rate, and Effects: Reduced now really lightens the load (no glow shadows, no full-screen saturation pass).', 'Camera now accounts for the bottom panel: the hero sits in the middle of the visible area, so you see more of the world below and threats from below show up sooner.', 'Standing still no longer works against crowds: each extra enemy touching you adds 15% to contact damage, up to +60%.', 'Gentler start: the enemy cap now grows with the wave (78 at wave 1, 190 at wave 5, 320 from wave 10), and the Summon Boss button stays hidden on the first waves and until you have earned 200 souls in total. The B key still works.', 'Balance: Multishot (Amazon) and Vengeful Spirits (Necromancer) are much stronger so the paid heroes no longer start behind the free Sorcerer, Multishot arrows pierce more, and Blessed Hammer is toned down by 25%.', 'Less visual noise: damage numbers now default to crits only (change it in Options), damage-over-time ticks only show on "All", at most 30 normal numbers at once, and the target bar appears only for champions, uniques and bosses.', 'Easier to find your hero in a horde: the hero no longer disappears while blinking after a hit (it fades instead), has a pale ring on the ground, and a faint silhouette shows through monsters in front of it.', 'Small fixes: the target bar shows Malgrath\'s Shade instead of an internal id, two unused sprites no longer cause 404 errors on load, and a boss-room cleanup bug was fixed.', 'The souls breakdown now adds up: it shows the raw sum, the multiplier applied (realm, Danger, bonuses) and the new balance.', 'Phone HUD fixed: smaller top buttons that no longer cover the timer, a smaller minimap, and the skill bar is visible again above the XP bar (it was squeezed to zero width).', 'Menu layout fixed: the logo is no longer cut off at the top and scales with screen height (also on landscape phones), and BEGIN stays pinned at the bottom of the hero screen.', 'Evasion fixed: the Evasion card can no longer lower your dodge chance, and total evasion is capped at 75%.', 'Damage meter fixed: Earth Spikes no longer counts as Thunder Strike, and shield Thorns no longer counts as Earth Spikes.', 'Fixed dying right after killing the final boss: the hero now takes no damage during the 2.5 s victory sequence.', 'Ranking order fixed: among victories the fastest time now ranks first (kills no longer come before time), so holding a boss alive to farm kills no longer helps.', 'Danger rankings: each Danger level (1-5) now has its own board, and saving a Danger run no longer shows a false "Could not submit" message. Older Danger scores stay on the old shared board, which is no longer shown.', 'Fixed potion keys (1-4) picking a card by accident: number keys are ignored for the first 0.6 s after a level-up screen opens and while held down.', 'Fixed XP landing far away: when the ground is full of gems, a kill now adds its XP to the nearest gem instead of a random one across the map, so levels come at a steady pace instead of in bursts.', 'Item details now fit the panel without scrolling: the comparison sits beside the item and the Souls list is tighter.', 'Two rankings: the normal one (no Summon Boss) and a separate ⚡ Summon ranking for runs that skipped waves with Summon Boss.', 'New fullscreen button next to pause (top right) for a more immersive view. It is hidden on browsers that cannot fullscreen a page, such as iPhone Safari.', 'Heroes were rebuilt with heavier, darker gear: iron plate for the Paladin and Barbarian, black leather and shoulder guards, tattered capes and hoods, dark metal gloves and boots.', 'The clock, score and ranking time now use real play time. Summoning a boss early or entering the final room no longer changes the displayed time. The final boss can only be summoned after every earlier boss is dead.', 'Weapons are now one-handed or two-handed. Two-handed weapons hit harder and take the shield slot; one-handed ones (daggers, hand axes, swords, maces) leave it free for a shield. New wands (Bone Wand, Crystal Wand) roll cooldown reduction instead of damage.', 'New shield slot with 4 shield types. Shields roll armor and Thorns: a share of the damage you take is reflected to the attacker, a tank build. Three new uniques: Wand of the Archmage, Fang of the Night and Wall of the Last Stand.', 'Chests from champion packs and bosses are now golden, glow and pulse, with a light beam, so they are easy to spot.', 'The inventory keeps one fixed size when you select items (it used to grow and shrink). The dragon and spider above the orbs are half size and peek out from behind them.', 'The final boss room no longer opens just because 12 minutes passed: you must have slain every earlier boss of the realm first. Until then the run holds at wave 24 and a reminder lists the bosses still alive.', 'Danger levels 1-5 for every realm: each one stacks a new penalty (more life, harder hits, faster spawns, bigger champion packs, faster enemies, scarcer hearts) and pays +25% souls per level. Win on a Danger level to unlock the next one in that realm.', 'Danger runs have their own ranking (the Danger button on the ranking screen).', 'Hit-stop on boss and champion kills, stronger flash on critical hits and bone chips on skeletons.', 'New options in the menu and pause screen: screen shake intensity, damage numbers (all, crits only, off), hit-stop on/off and reduced effects.', 'Balance pass from automated measurements: Meteor and Poison Cloud damage cut by 45%, Blessed Hammer and Blizzard by 20%, Holy Lance by up to 20% at high levels; Soul Drain, Thunder Strike and Earth Spikes +80%, Cyclone, Ricochet Blade and Frost Nova +50%.', 'Gloomhollow is brighter: a wider hero light, stronger lamps and a lighter night, with a cold drifting mist and a slow blood-red pulse at the screen edges to keep it ominous.', 'Inventory grown to 32 slots (4 rows), with the item details moved under the bag so the window no longer needs scrolling on regular screens with larger item icons, including the equipped ones, and redrawn with a gothic iron frame, a skull crest, carved sockets tinted by item rarity and a ghost of your hero behind the equipment.', 'New damage meter: damage by skill split into direct hits and damage over time, with the share going to bosses. Shown on the pause screen, the level-up screen (top 6) and the end-of-run screen.', 'Souls: the final boss of each realm drops a Soul the first time you defeat it. Souls go in the new slot beside the helm and carry over to every later run: Veshara +6% experience, Skorrath +10% life, Malgrath +25% damage, Ignarok +35% life, Prime Evil -12% cooldowns and +8% crit.', 'Item borders now show the grade at a glance: grey normal, blue magic, yellow rare, orange unique (with a glow).', 'HUD: carved stone reliefs and skull candles fill the empty sides of the bottom bar on wide screens (kept low contrast on purpose).', 'Final bosses of every realm now have 50% more life, for a longer last fight.']],
   ['v38', 'Dec 1, 2026', 'Darker HUD', ['HUD ornaments redrawn in grim pixel art to match the game: a skeletal wyrm over the life orb, a black widow over the level orb, a ram-horn skull crest, spiked iron trim, spiked chains with impaled skulls and braziers on wide screens.']],
   ['v37', 'Dec 1, 2026', 'Gothic HUD', ['First pass of HUD ornaments (replaced in v38).']],
   ['v36', 'Dec 1, 2026', 'New skills toned down', ['The 11 new skills now deal half the damage and have a 40% longer cooldown (Soul Drain pulses more slowly).']],
