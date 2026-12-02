@@ -51,7 +51,7 @@ $win   = !empty($in['win']);
 $hero  = mb_substr(preg_replace('/[^\p{L} ]/u', '', (string)($in['hero'] ?? '')), 0, 14);
 // checagens de plausibilidade (uma onda a cada 30 s; abates e tempo dentro do possível)
 if (mb_strlen($name) < 2 || $wave < 1 || $wave > 60 || $time < 5 || $time > 7200 || $kills < 0 || $kills > $time * 40 || $lvl < 1 || $lvl > 300
-    || (!$sm && $wave > floor($time / 30) + 2) || (!$sm && $win && $time < 700)) out(400, ['error' => 'Invalid score']);   // vitoria exige onda 25 (>= 720 s) sem Summon
+    || (!$sm && $wave > floor($time / 30) + 2) || (!$sm && $win && $time < 700) || ($win && $wave < 25) || !empty($in['tuned'])) out(400, ['error' => 'Invalid score']);   // vitoria exige onda 25 (>= 720 s) sem Summon
 
 $ip  = hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '0');
 $now = time();

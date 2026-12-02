@@ -42,12 +42,22 @@ function validData($d) {
 function openDb($FILE) {
     $fp = fopen($FILE, 'c+'); if (!$fp) out(500, ['error' => 'Storage unavailable']);
     flock($fp, LOCK_EX);
-    $db = json_decode((string)stream_get_contents($fp), true);
-    if (!is_array($db) || !isset($db['users'])) $db = ['users' => []];
-    return [$fp, $db];
+    $raw = (string)stream_get_contents($fp);
+    $db = json_decode($raw, true);
+    if (!is_array($db) || !isset($db['users'])) {
+        if (trim($raw) !== '') { flock($fp, LOCK_UN); fclose($fp); out(500, ['error' => 'Storage temporarily unavailable']); }   // arquivo ilegivel: NUNCA sobrescrever com banco vazio
+        $db = ['users' => []];
+    }
+    return [$fp, $db, $raw];
 }
 function closeDb($fp, $db, $write) {
-    if ($write) { ftruncate($fp, 0); rewind($fp); fwrite($fp, json_encode($db, JSON_UNESCAPED_UNICODE)); fflush($fp); }
+    if ($write) {
+        $enc = json_encode($db, JSON_UNESCAPED_UNICODE);
+        if ($enc === false || $enc === '') { flock($fp, LOCK_UN); fclose($fp); out(500, ['error' => 'Could not save']); }
+        $meta = stream_get_meta_data($fp); $path = $meta['uri'] ?? '';
+        if ($path !== '' && is_file($path) && (!is_file($path . '.bak') || time() - filemtime($path . '.bak') > 600)) @copy($path, $path . '.bak');   // backup a cada 10 min
+        ftruncate($fp, 0); rewind($fp); fwrite($fp, $enc); fflush($fp);
+    }
     flock($fp, LOCK_UN); fclose($fp);
 }
 function newToken(&$u) {
