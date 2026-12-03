@@ -214,15 +214,15 @@
   .cell .ico{width:100%}
   .slot.sel,.cell.sel{outline:2px solid #e0b050}
   #bag{display:grid;grid-template-columns:repeat(8,50px);grid-auto-rows:50px;gap:3px;align-content:start}
-  #tip{grid-column:2;grid-row:3;height:236px;box-sizing:border-box;overflow-y:auto;overflow-x:hidden;width:441px;font-family:Georgia,serif;font-size:12.5px;line-height:1.38;color:#8a8a8a;text-align:center;background:linear-gradient(180deg,#0b0807,#050403);border:1px solid #2e2418;box-shadow:inset 0 0 18px #000,0 0 0 1px #000;padding:8px}
+  #tip{grid-column:2;grid-row:3;height:auto;min-height:236px;box-sizing:border-box;overflow:visible;width:441px;font-family:Georgia,serif;font-size:12.5px;line-height:1.38;color:#8a8a8a;text-align:center;background:linear-gradient(180deg,#0b0807,#050403);border:1px solid #2e2418;box-shadow:inset 0 0 18px #000,0 0 0 1px #000;padding:8px}
   #tip b{font-family:Cinzel,serif;font-size:15px}
   #tip .m{color:#7f8cff}
   #tip .cmpbox{margin:2px 0 0;text-align:left}
   #tip .tcols{display:flex;gap:8px;align-items:flex-start;text-align:center}#tip .tl{flex:0 0 150px}#tip .tr{flex:1;min-width:0;border-left:1px solid #2e2418;padding-left:8px}
-  #tip .cmp{flex-wrap:wrap}
-  #tip .cmp{display:flex;gap:8px;justify-content:space-between;font-size:12px;padding:1px 4px;color:#8a7a60}
+  #tip .cmp{flex-wrap:nowrap;font-size:11px;line-height:1.25;padding:0 4px;white-space:nowrap}
+  #tip .cmp{display:flex;gap:6px;justify-content:space-between;font-size:11px;padding:0 4px;color:#8a7a60}
   #tip .cmp span:nth-child(2){opacity:.75;margin-left:auto}
-  #tip .cmp b{font-family:Georgia,serif;font-size:12px;min-width:70px;text-align:right}
+  #tip .cmp b{font-family:Georgia,serif;font-size:11px;min-width:54px;text-align:right}
   #tip .cmp.up b{color:#6adf6a}
   #tip .cmp.dn b{color:#ff6a5a}
   #tip button{margin:5px 6px 0;font-family:Cinzel,serif;font-size:13px;padding:6px 14px;border:1px solid #8a6a3a;background:#1a120a;color:#e8d4a0;cursor:pointer}
@@ -580,6 +580,7 @@
     <div id="invStats"></div>
   </div>
   <button class="big" id="invNormal" style="font-size:13px;padding:8px 14px">DISCARD ALL NORMAL</button>
+  <button class="big" id="invRare" style="font-size:13px;padding:8px 14px">DISCARD ALL RARE</button>
   <button class="big" id="invClose">CLOSE (I)</button>
 </div>
 
@@ -4580,7 +4581,7 @@ function renderInv() {
     tip.querySelectorAll('.soulrow button').forEach(b => b.onclick = () => { const i = +b.parentNode.dataset.i; setSoul(P.soul === i ? null : i); renderInv(); });
   } else tip.innerHTML = 'Tap an item to see its stats. Bosses and champions drop items. Border colour shows the grade: grey normal, blue magic, yellow rare, orange unique. The slot beside the helm holds a Soul.';
   const pc = v => Math.round(v * 100) + '%';
-  $('invStats').innerHTML = `<span>Life <b>${Math.ceil(P.hp)}/${Math.round(P.maxHp)}</b></span><span>Damage <b>${pc(P.dmgMul)}</b></span><span>Crit <b>${pc(P.crit)}</b></span><span>Crit dmg <b>×${P.critDmg.toFixed(2)}</b></span><span>Armor <b>${P.armor}</b></span><span>Evasion <b>${pc(Math.min(0.75, P.evade))}</b></span><span>Speed <b>${Math.round(P.speed)}</b></span><span>Cooldown <b>${pc(P.cdMul)}</b></span><span>Regen <b>${P.regen.toFixed(1)}/s</b></span><span>Life per kill <b>${P.onKill}</b></span>`;
+  $('invStats').innerHTML = `<span>Life <b>${Math.ceil(P.hp)}/${Math.round(P.maxHp)}</b></span><span>Damage <b>${pc(P.dmgMul)}</b></span><span>Crit <b>${pc(P.crit)}</b></span><span>Crit dmg <b>×${P.critDmg.toFixed(2)}</b></span><span>Armor <b>${P.armor}</b></span><span>Evasion <b>${pc(Math.min(0.6, P.evade))}</b></span><span>Speed <b>${Math.round(P.speed)}</b></span><span>Cooldown <b>${pc(cdEff())}</b></span><span>Regen <b>${Math.max(0, P.regen).toFixed(1)}/s</b></span><span>Life per kill <b>${P.onKill}</b></span>${P.lb ? `<span title="Every power is maxed: each level gives +2% damage, +4 life and a little speed and cooldown">Limit Break <b>${P.lb}</b></span>` : ''}`;
 }
 function openInv() { if (state !== 'play') return; state = 'inv'; joy.on = false; invSel = null; $('invBtn').classList.remove('new'); renderInv(); $('inv').classList.remove('hidden'); }
 function closeInv() { if (state !== 'inv') return; state = 'play'; $('inv').classList.add('hidden'); }
@@ -4609,6 +4610,7 @@ function drinkPotion(i) {
 $('invBtn').onclick = () => openInv();
 $('invClose').onclick = () => closeInv();
 $('lootToast').onclick = toastEquip;
+$('invRare').onclick = () => { const n = P.bag.filter(i => i.rar === 'rare').length; if (!n) return; P.bag = P.bag.filter(i => i.rar !== 'rare'); invSel = null; renderInv(); $('tip').innerHTML = 'Discarded ' + n + ' Rare item' + (n > 1 ? 's' : '') + '.'; };
 $('invNormal').onclick = () => { const n = P.bag.filter(i => i.rar === 'normal').length; if (!n) return; P.bag = P.bag.filter(i => i.rar !== 'normal'); invSel = null; renderInv(); $('tip').innerHTML = 'Discarded ' + n + ' Normal item' + (n > 1 ? 's' : '') + '.'; };
 itemImg.addEventListener('load', () => { if (P && P.belt) renderBelt(); });
 
@@ -4715,6 +4717,7 @@ function openLevelUp() {
     }
     renderBelt(); SFX.play('potion');
     addNum(P.x, P.y - 50, 'LIMIT BREAK ' + P.lb + (got ? ' · +Potion' : ''), '#ffd24a', 14);
+    tip('limitbreak', 'LIMIT BREAK: every power you own is at max level, so each new level now gives a permanent bonus instead: +2% damage, +4 max life, a bit of speed and cooldown, and a potion every 5 levels.');
     return;
   }
   showCards('LEVEL UP', ch, true);
@@ -4911,7 +4914,8 @@ function resetTree() {
 
 $('startBtn').onclick = () => openSelect();
 function openSelect() {
-  playMusic('menu');
+  playMusic('menu'); BSEL = [];   // reforcos sempre comecam desligados
+  delete META.lastBoost;
   if (!META.heroes) META.heroes = ['heroi'];
   if (META.mapMax === undefined) META.mapMax = 0;
   $('menu').classList.add('hidden'); $('over').classList.add('hidden'); $('select').classList.remove('hidden');
@@ -4919,7 +4923,6 @@ function openSelect() {
 }
 function renderSelect() {
   const own = new Set(META.heroes);
-  if (!BSEL.length && !renderSelect.init) { renderSelect.init = 1; BSEL = (META.lastBoost || []).slice(); }
   $('soulsSel').textContent = '✦ ' + META.souls + ' souls';
   $('heroGrid').innerHTML = HEROES.map(h => {
     const ok = own.has(h.id), sel = HERO.id === h.id;
@@ -4973,7 +4976,7 @@ function renderBoosts() {
 $('goBtn').onclick = () => {
   setMap(MAPI);
   const tot = boostTotal();
-  if (BSEL.length && tot <= META.souls) { META.souls -= tot; RUNBOOST = BSEL.slice(); META.lastBoost = BSEL.slice(); saveMeta(); SFX.play('levelup'); }
+  if (BSEL.length && tot <= META.souls) { META.souls -= tot; RUNBOOST = BSEL.slice(); saveMeta(); SFX.play('levelup'); }
   else RUNBOOST = [];
   newGame();
 };
@@ -4987,6 +4990,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v49', 'Dec 3, 2026', 'Next boss, Limit Break, inventory', ['NEXT BOSS: a small line at the top of the screen shows the next boss wave and its name (hidden during boss fights, the arena and Endless).', 'LIMIT BREAK explained: when every power is maxed, each level gives +2% damage, +4 max life, a little speed and cooldown, and a potion every 5 levels. A tip explains it the first time, and the count shows in the inventory stats.', 'Item tooltips no longer scroll: the comparison panel is more compact.', 'New button: DISCARD ALL RARE in the inventory.', 'Pre-run buffs now always start switched off; your last selection is no longer remembered.']],
   ['v48', 'Dec 2, 2026', 'Events, sanctuaries and the Endless', ['EVENTS: about once a minute something happens: Treasure Goblin (catch it for loot), Blood Moon (more monsters, +50% XP), Stampede (a fast horde with big gems), Meteor Rain (finish it untouched for a free power), Champion Hunt and The Fog (extra chests).', 'SANCTUARIES: four altars per realm, shown on the minimap. Stand inside for 4 s to wake a small horde and get a 90 s buff: Fury, Haste, Life, Fortune, or the Gamble altar (a doubled buff, but twice the monsters).', 'THE ENDLESS: after the final boss you can claim victory or keep going. Enemies grow stronger every wave and all souls of the run are at risk until you step into a portal (one every 5 waves from wave 30). Dying loses the souls. There is a separate Endless ranking.']],
   ['v47', 'Dec 2, 2026', 'Balance pass, Limit Break and Realm of the Day', ['Realms 4 and 5 are less brutal: enemy life and damage lowered (Burning Hells x7.5 to x6.5 life, Void Citadel x12 to x9.5), which also shortens the final bosses.', 'Armor can now remove at most 65% of a hit, so it no longer erases all damage in the early realms.', 'Soul Drain, Cyclone, Earth Spikes, Proximity Mines and Thunder Strike deal more damage.', 'LIMIT BREAK: once every power is maxed, each level gives +2% damage, +4 life and a little speed and cooldown (and a potion every 5).', 'REALM OF THE DAY: one unlocked realm changes every day and gives +50% souls.', 'Better performance on phones: dynamic resolution, cheaper gems and effect caps.']],
   ['v46', 'Dec 2, 2026', 'Boss arrows and ranking safety', ['The red BOSS arrow now always shows, however far the boss is, with its distance. During the wave 24 hunt a "Bosses left" list stays on screen.', 'The ranking server now rejects fake victories, and the account database can no longer be wiped by a failed write.']],
@@ -5268,13 +5272,23 @@ function drawThreats() {
   for (const [b, d] of bosses.slice(0, 4)) { const pul = .75 + .25 * Math.sin(time * 8); arrow(Math.atan2(b.y - P.y, b.x - P.x), 17, '#ff2a2a', pul, 'BOSS ' + (d >= 1000 ? (d / 1000).toFixed(1) + 'k' : Math.round(d))); }
   ctx.restore();
 }
+function drawNextBoss() {   // discreto: 'Next boss · wave 10 · Morvath' no topo, so quando nao ha chefe na tela
+  if (bossRef || ARENA || ENDLESS || winT >= 0) return;
+  const nb = nextBossWave(); if (!nb) return;
+  const type = nb === 25 ? (ARENA_DEF[MAPI] && ARENA_DEF[MAPI].type) : BOSS_BY_WAVE[nb];
+  if (!type || !ET[type]) return;
+  const t = 'Next boss · wave ' + nb + ' · ' + ET[type].name.split(',')[0];
+  ctx.font = '600 12px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(0,0,0,.85)'; ctx.fillStyle = 'rgba(214,190,150,.85)';
+  ctx.strokeText(t, W / 2, 62); ctx.fillText(t, W / 2, 62);
+}
 function drawBossCount() {
   if (state !== 'play' || !P) return;
   ctx.save(); ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
   if (!ARENA && wave >= 24 && ARENA_DEF[MAPI]) {   // contador fixo durante a caca da onda 24
     const left = [5, 10, 15, 20].map(w => BOSS_BY_WAVE[w]).filter(t => !bossSlain[t]);
     if (left.length) { ctx.font = '700 13px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.fillStyle = '#ffd27a'; const t = 'Bosses left: ' + left.map(k => ET[k].name.split(',')[0]).join(' · '); ctx.strokeText(t, W / 2, 62); ctx.fillText(t, W / 2, 62); }
-  }
+    else drawNextBoss();
+  } else drawNextBoss();
   ctx.restore();
 }
 function drawMinimap() {
