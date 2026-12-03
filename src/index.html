@@ -80,12 +80,13 @@
   .sk i{position:absolute;bottom:-2px;right:-2px;font-style:normal;font-size:9px;font-weight:700;color:#f0e2c0;background:#000;padding:0 2px;border:1px solid #6b5a3a}
   .sk.evo{border-color:#e0b050;box-shadow:0 0 8px #e0b05088}
   .sk.p{width:22px;height:22px;opacity:.9}
-  #dashBtn{flex:none;width:46px;height:46px;border-radius:50%;border:2px solid #8a6a3a;box-shadow:0 0 0 1px #000,inset 0 0 8px #000;cursor:pointer;
+  #dashBtn,#mountBtn{flex:none;width:46px;height:46px;border-radius:50%;border:2px solid #8a6a3a;box-shadow:0 0 0 1px #000,inset 0 0 8px #000;cursor:pointer;
     background:conic-gradient(#2a3a5a calc(var(--p,1)*360deg),#120c08 0);color:#d8e4ff;font-family:Cinzel,serif;display:flex;flex-direction:column;align-items:center;justify-content:center;line-height:1;touch-action:none}
-  #dashBtn span{font-size:10px;font-weight:700;letter-spacing:1px}
-  #dashBtn small{font-size:7px;color:#8a7a5a;margin-top:2px}
-  #dashBtn.rdy{border-color:#9fb0ff;box-shadow:0 0 0 1px #000,0 0 10px #6f7dff88}
-  @media (pointer:coarse){#dashBtn{width:58px;height:58px}#dashBtn small{display:none}}
+  #dashBtn span,#mountBtn span{font-size:10px;font-weight:700;letter-spacing:1px}
+  #dashBtn small,#mountBtn small{font-size:7px;color:#8a7a5a;margin-top:2px}
+  #dashBtn.rdy,#mountBtn.rdy{border-color:#9fb0ff;box-shadow:0 0 0 1px #000,0 0 10px #6f7dff88}
+  @media (pointer:coarse){#dashBtn,#mountBtn{width:58px;height:58px}#dashBtn small,#mountBtn small{display:none}}
+  #mountBtn{background:conic-gradient(#6a4220 calc(var(--p,1)*360deg),#120c08 0);color:#ffe2b4;display:none}#mountBtn.rdy{border-color:#ffb865;box-shadow:0 0 0 1px #000,0 0 10px #ff9a4a88}#mountBtn.on{border-color:#ffd88a;background:conic-gradient(#b87a2a calc(var(--p,1)*360deg),#120c08 0)}
   #belt{display:flex;gap:2px;padding:3px;background:#0a0806;border:1px solid #6b5a3a;box-shadow:inset 0 0 6px #000,0 0 0 1px #000;flex:none}
   .bslot{width:28px;height:30px;border:1px solid #3a2e1e;background:#14100b center/contain no-repeat;position:relative;cursor:pointer;image-rendering:pixelated}
   .bslot i{position:absolute;left:1px;top:0;font-style:normal;font-size:8px;color:#9c8c68}
@@ -436,7 +437,7 @@
   <div id="tipToast"></div>
   <div id="panel">
     <div class="orbwrap"><div class="orb" id="lifeOrb"><div class="liq" id="lifeLiq"></div><div class="glass"></div><b><span id="lifeTxt">100</span><small>LIFE</small></b></div><div class="deco dragon"></div></div>
-    <div id="center"><div id="xpbar"><i id="xpFill"></i></div><div id="row"><div class="rdeco l"></div><div id="skillbar"></div><button id="dashBtn" title="Dash (space)"><span>DASH</span><small>SPACE</small></button><div id="belt"></div><button id="invBtn" title="Inventory (I)">INV</button><div class="rdeco r"></div></div></div>
+    <div id="center"><div id="xpbar"><i id="xpFill"></i></div><div id="row"><div class="rdeco l"></div><div id="skillbar"></div><button id="dashBtn" title="Dash (space)"><span>DASH</span><small>SPACE</small></button><button id="mountBtn" title="War Horse (Q)"><span>HORSE</span><small>Q</small></button><div id="belt"></div><button id="invBtn" title="Inventory (I)">INV</button><div class="rdeco r"></div></div></div>
     <div class="orbwrap"><div class="orb" id="xpOrb"><div class="liq" id="xpLiq"></div><div class="glass"></div><b><span id="lvlTxt">1</span><small>LEVEL</small></b></div><div class="deco spider"></div></div>
     <div id="crest"></div><div class="pdeco l"></div><div class="pdeco r"></div><div class="wing l"></div><div class="wing r"></div><div class="candle l"></div><div class="candle r"></div>
   </div>
@@ -687,6 +688,7 @@ addEventListener('keydown', e => {
   if (state === 'cards' && ['1', '2', '3', '4'].includes(k)) { if (!e.repeat && performance.now() - cardsAt > 600) { const c = $('cards').children[+k - 1]; if (c) c.click(); } }   // guarda: tecla de poção apertada junto do level-up não escolhe carta
   else if (state === 'play' && ['1', '2', '3', '4', '5'].includes(k)) drinkPotion(+k - 1);
   if (k === ' ') { e.preventDefault(); tryDash(); }
+  if (k === 'q') tryMount();
   if (k === 'm') $('muteBtn').click();
   if (k === 'n') { mmOn = !mmOn; store.set('horda_mm', mmOn); mmCv.classList.toggle('off', !mmOn); }
   if (k === 'b') summonBoss();
@@ -977,6 +979,7 @@ const TREE = [
   ] },
   { id: 'fortuna', name: 'FORTUNE', col: '#e0b050', nodes: [
     { id: 'passos', name: 'Light Steps', icon: 'botas', max: 5, d: l => `+${4 * l}% speed` },
+    { id: 'montaria', name: 'War Horse', icon: 'botas', max: 3, cost: [250, 500, 900], req: 'passos', d: l => `Call a horse (Q / button): +50% speed for ${3 + l} s, cooldown ${[45, 38, 30][l - 1]} s. Touching monsters still hurts.` },
     { id: 'atracao', name: 'Attraction', icon: 'ima', max: 10, req: 'passos', d: l => `+${12 * l}% pickup radius` },
     { id: 'sabio', name: 'Ancient Wisdom', icon: 'sabedoria', max: 10, req: 'atracao', d: l => `+${6 * l}% experience` },
     { id: 'precisao', name: 'Precision', icon: 'mira', max: 4, req: 'passos', d: l => `-${l}% miss chance (base 4%)` },
@@ -1416,10 +1419,10 @@ const cityImg = new Image(); let cityReady = false;
 cityImg.onload = () => { cityReady = true; }; cityImg.src = 'sprites/city.png';
 const CITY_POS = {"casa3":[0,0,176,122],"casa5":[177,0,160,120],"ruina3":[338,0,160,116],"casa1":[0,123,144,114],"ruina1":[145,123,144,112],"casa4":[290,123,128,110],"ruina2":[0,238,128,106],"casa2":[129,238,112,104],"fonte":[242,238,64,48],"lampiao":[307,238,12,40],"banca1":[320,238,48,40],"banca2":[369,238,48,40],"poco":[418,238,36,36],"caixas":[455,238,34,30],"entulho1":[0,345,48,26],"entulho2":[49,345,48,26],"barril":[98,345,16,20]};
 const CITY_META = {"casa1":{"w":144,"h":110,"roof":64,"lights":[[14,77],[102,77],[124,77]],"smoke":[[126,10]]},"casa2":{"w":112,"h":100,"roof":56,"lights":[[14,69],[58,69]],"smoke":[[15,7]]},"casa3":{"w":176,"h":118,"roof":70,"lights":[[36,83],[80,83]],"smoke":[[47,12]]},"casa4":{"w":128,"h":106,"roof":60,"lights":[[14,73],[58,73],[102,73]],"smoke":[[14,8]]},"casa5":{"w":160,"h":116,"roof":66,"lights":[[14,79],[58,79],[102,79]],"smoke":[[141,11]]},"ruina1":{"w":144,"h":108,"roof":62,"lights":[],"smoke":[]},"ruina2":{"w":128,"h":102,"roof":58,"lights":[],"smoke":[]},"ruina3":{"w":160,"h":112,"roof":64,"lights":[],"smoke":[]}};
-function drawLPC(n, x, y, s, row, frame, v) {
+function drawLPC(n, x, y, s, row, frame, v, sh = 64) {
   const S = SHEETS[n]; if (!S) return false;
   ctx.imageSmoothingEnabled = false;
-  ctx.drawImage(v ? S[v] : (MAPC.tint && !HERO_IDS.has(n) ? mapSheet(S) : S.img), frame * 64, row * 64, 64, 64, x - 32 * s, y - 60 * s, 64 * s, 64 * s);
+  ctx.drawImage(v ? S[v] : (MAPC.tint && !HERO_IDS.has(n) ? mapSheet(S) : S.img), frame * 64, row * 64, 64, sh, x - 32 * s, y - 60 * s, 64 * s, sh * s);
   ctx.imageSmoothingEnabled = true;
   return true;
 }
@@ -2114,7 +2117,7 @@ function newGame() {
   for (const id of RUNBOOST) { const b = BOOSTS.find(x => x.id === id); if (b) b.apply(); }
   P.boosts = RUNBOOST.slice(); RUNBOOST = [];
   P.soul = null; P.soulHp = 0; if (META.slEq != null && META.slEq >= 0 && soulOwned(META.slEq)) { P.soul = META.slEq; applySoul(P.soul, 1); }
-  P.dashCd = 0; P.dashT = 0; P.ghosts = [];
+  P.dashCd = 0; P.dashT = 0; P.ghosts = []; P.mountT = 0; P.mountCd = 0; P.mAnim = 0;
   playMusic(MAPC.id);
   CITY = genCity((Math.random() * 1e9) | 0);
   for (let i = 0; i < 400 && gems.length < 270; i++) { const x = rand(-M + 40, M - 40), y = rand(-M + 40, M - 40); if (!blocked(x, y, 12)) gems.push(mkGem(x, y, Math.random() < 0.15 ? 5 : 1)); }
@@ -2994,6 +2997,7 @@ function update(dt) {
   const mv = moveInput(), MM = ARENA ? 1e9 : M;
   for (const pl of pools) if (pl.warn <= 0 && (pl.x - P.x) ** 2 + (pl.y - P.y) ** 2 < pl.r * pl.r) slowMul = Math.min(slowMul, pl.slow || 0.75);
   P.dashCd = Math.max(0, P.dashCd - dt);
+  P.mountCd = Math.max(0, (P.mountCd || 0) - dt); if (P.mountT > 0) { P.mountT = Math.max(0, P.mountT - dt); if (P.moving) { P.mAnim = (P.mAnim || 0) + dt * 15; if ((P.dustT = (P.dustT || 0) - dt) <= 0) { P.dustT = 0.07; spark(P.x - P.fx * 22, P.y - 2, '#b8a484', 2, 70, .45, 2.5, 0); } } }
   for (const g of P.ghosts) g.t -= dt;
   P.ghosts = P.ghosts.filter(g => g.t > 0);
   if (P.dashT > 0) {
@@ -3002,8 +3006,9 @@ function update(dt) {
     P.y = clamp(P.y + P.dashV[1] * DASH_SPD * k, -MM + P.r, MM - P.r);
     P.ghosts.push({ x: P.x, y: P.y, t: 0.28, row: dirRow(P.dashV[0], P.dashV[1]), frame: Math.floor(P.walk * 0.9) % 8 });
   } else {
-    P.x = clamp(P.x + mv.x * P.speed * TUNE.speed * slowMul * dt, -MM + P.r, MM - P.r);
-    P.y = clamp(P.y + mv.y * P.speed * TUNE.speed * slowMul * dt, -MM + P.r, MM - P.r);
+    const mMul = P.mountT > 0 ? 1.5 : 1;
+    P.x = clamp(P.x + mv.x * P.speed * TUNE.speed * slowMul * mMul * dt, -MM + P.r, MM - P.r);
+    P.y = clamp(P.y + mv.y * P.speed * TUNE.speed * slowMul * mMul * dt, -MM + P.r, MM - P.r);
   }
   if (ARENA) arenaBound(P, P.r);
   collide(P, P.r);
@@ -3527,6 +3532,14 @@ function drawEnemy(e) {
   if (T === 'xama') lights.push({ x: e.x + flip * h * 0.3, y: y - h * 0.7, r: 70, i: .55 });
   if (e.boss) lights.push({ x: e.x, y: e.y - h * 0.4, r: Math.max(150, h * 1.2), i: .6 });
 }
+const MOUNT_DUR = () => 3 + ml('montaria'), MOUNT_CD = () => [0, 45, 38, 30][ml('montaria')] || 0;
+const horseImg = new Image(); horseImg.src = 'sprites/horse.png?v=51';
+function tryMount() {
+  if (state !== 'play' || !ml('montaria') || P.mountCd > 0 || P.mountT > 0) return;
+  P.mountT = MOUNT_DUR(); P.mountCd = MOUNT_CD(); P.mAnim = 0;
+  SFX.play('dash'); addNum(P.x, P.y - 55, 'HORSE! +50% SPEED', '#ffd88a', 14); spark(P.x, P.y - 6, '#d8c0a0', 14, 160, .5, 3, 0);
+  tip('horse', 'WAR HORSE: you ride for a few seconds at +50% speed. It does not trample anything: touching monsters hurts as usual, so use it to run, not to charge.');
+}
 const DASH_CD = 8, DASH_T = 0.16, DASH_SPD = 1150;
 const dashCd = () => DASH_CD - ml('fuga') * 0.8;
 function tryDash() {
@@ -3546,25 +3559,28 @@ function drawHero() {
   }
   const blink = P.inv > 0 && Math.floor(time * 30) % 2 === 0;
   const hid = state === 'menu' ? 'paladino' : HERO.id, sc = LPC_SCALE[hid];   // no menu: o Paladino caminhando (nao muda o heroi escolhido)
-  drawShadow(P.x, P.y, 13 * sc, 4.5 * sc);
+  const MT = P.mountT > 0 && state !== 'menu' && horseImg.complete && horseImg.naturalWidth > 0;
+  drawShadow(P.x, P.y, (MT ? 24 : 13) * sc, (MT ? 7 : 4.5) * sc);
   const row = dirRow(P.fx, P.fy), frame = P.moving ? Math.floor(P.walk * 0.9) % 8 : 0;
   if (blink) ctx.globalAlpha = 0.5;   // pisca sem sumir
+  const sh = MT ? 44 : 64, hy = MT ? P.y - (row === 1 || row === 3 ? 38 : 31) * sc + 16 * sc : P.y;   // montado: so o tronco do heroi, sentado na sela
+  if (MT) { const hf = P.moving ? Math.floor(P.mAnim || 0) % 8 : 8; ctx.imageSmoothingEnabled = false; ctx.drawImage(horseImg, hf * 96, row * 64, 96, 64, P.x - 48 * sc, P.y - 61 * sc, 96 * sc, 64 * sc); ctx.imageSmoothingEnabled = true; }
   const HS = SHEETS[hid];
   if (HS) {   // contorno escuro (combina com os monstros renderizados) e luz de borda quente
     if (!HS.k) { HS.k = tintCanvas(HS.img, 'w'); const g = HS.k.getContext('2d'); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#080503'; g.fillRect(0, 0, HS.k.width, HS.k.height);
       const rc = document.createElement('canvas'); rc.width = HS.img.width; rc.height = HS.img.height; const rg = rc.getContext('2d'); rg.drawImage(HS.img, 0, 0);
       rg.globalCompositeOperation = 'destination-out'; rg.drawImage(HS.img, 1, 1); rg.globalCompositeOperation = 'source-in'; rg.fillStyle = '#ffd596'; rg.fillRect(0, 0, rc.width, rc.height); HS.r = rc; }
     const o = Math.max(1, sc * 0.9), prevA = ctx.globalAlpha; ctx.globalAlpha = prevA * 0.9;
-    for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]]) { ctx.imageSmoothingEnabled = false; ctx.drawImage(HS.k, frame * 64, row * 64, 64, 64, P.x - 32 * sc + dx, P.y - 60 * sc + dy, 64 * sc, 64 * sc); }
+    for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]]) { ctx.imageSmoothingEnabled = false; ctx.drawImage(HS.k, frame * 64, row * 64, 64, sh, P.x - 32 * sc + dx, hy - 60 * sc + dy, 64 * sc, sh * sc); }
     ctx.globalAlpha = prevA; ctx.imageSmoothingEnabled = true;
   }
-  const okH = drawLPC(hid, P.x, P.y, sc, row, frame, '');
-  if (okH && HS && HS.r) { const prevA = ctx.globalAlpha; ctx.globalAlpha = prevA * 0.55; ctx.imageSmoothingEnabled = false; ctx.drawImage(HS.r, frame * 64, row * 64, 64, 64, P.x - 32 * sc, P.y - 60 * sc, 64 * sc, 64 * sc); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = prevA; }
+  const okH = drawLPC(hid, P.x, hy, sc, row, frame, '', sh);
+  if (okH && HS && HS.r) { const prevA = ctx.globalAlpha; ctx.globalAlpha = prevA * 0.55; ctx.imageSmoothingEnabled = false; ctx.drawImage(HS.r, frame * 64, row * 64, 64, sh, P.x - 32 * sc, hy - 60 * sc, 64 * sc, sh * sc); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = prevA; }
   ctx.globalAlpha = 1;
   if (!okH) return null;
-  if (P.hurt > 0) { ctx.globalAlpha = 0.55; drawLPC(hid, P.x, P.y, sc, row, frame, 'w'); ctx.globalAlpha = 1; }
+  if (P.hurt > 0) { ctx.globalAlpha = 0.55; drawLPC(hid, P.x, hy, sc, row, frame, 'w', sh); ctx.globalAlpha = 1; }
   const ox = row === 3 ? 12 : row === 1 ? -12 : row === 2 ? 11 : -9;
-  return [P.x + ox * sc, P.y - 47 * sc];
+  return [P.x + ox * sc, hy - 47 * sc];
 }
 function drawCorpse(c) {
   const T = c.type;
@@ -4214,6 +4230,7 @@ function updateHUD() {
   $('lifeTxt').textContent = Math.ceil(P.hp);
   $('xpLiq').style.height = (P.xp / P.next * 100).toFixed(1) + '%';
   $('xpFill').style.width = (P.xp / P.next * 100).toFixed(1) + '%';
+  { const mb = $('mountBtn'), has = ml('montaria') > 0; mb.style.display = has ? 'flex' : 'none'; if (has) { const on = P.mountT > 0, p = on ? P.mountT / MOUNT_DUR() : 1 - (P.mountCd || 0) / MOUNT_CD(); mb.style.setProperty('--p', p.toFixed(3)); mb.classList.toggle('on', on); mb.classList.toggle('rdy', !on && p >= 1); } }
   { const p = 1 - (P.dashCd || 0) / dashCd(); $('dashBtn').style.setProperty('--p', p.toFixed(3)); $('dashBtn').classList.toggle('rdy', p >= 1); }
   $('lvlTxt').textContent = P.lvl;
   $('timer').firstChild.nodeValue = fmtTime(realT);
@@ -4997,6 +5014,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v51', 'Dec 3, 2026', 'War Horse', ['NEW TALENT: War Horse (Fortune tree, after Light Steps, 250/500/900 souls). Press Q or the HORSE button to ride for 4/5/6 seconds at +50% speed. Cooldown 45/38/30 s.', 'Any hero can use it. The horse does not trample: monsters still hurt you on contact, so it is for escaping, not for charging.', 'Hand-drawn animated horse in all four directions with a gallop cycle.']],
   ['v50', 'Dec 3, 2026', 'Limit Break XP and Soul Relics', ['LIMIT BREAK: once every power is maxed, each level costs 4x the XP (+300%), so fast farming no longer snowballs levels.', 'SOUL RELICS (green) are now rare and carry ONLY +% souls (12-25%), no other stat. Soul bonuses were removed from every other item, including uniques.', 'The +% souls bonus now counts at the moment you earn the souls (time, kills, levels, bosses, events) while the item is equipped. Swapping to a full soul set only at the boss no longer works; the victory bonus uses the average bonus of the whole run.', 'Inventory stats show your current Souls bonus.']],
   ['v49', 'Dec 3, 2026', 'Next boss, Limit Break, inventory', ['NEXT BOSS: a small line at the top of the screen shows the next boss wave and its name (hidden during boss fights, the arena and Endless).', 'LIMIT BREAK explained: when every power is maxed, each level gives +2% damage, +4 max life, a little speed and cooldown, and a potion every 5 levels. A tip explains it the first time, and the count shows in the inventory stats.', 'Item tooltips no longer scroll: the comparison panel is more compact.', 'New button: DISCARD ALL RARE in the inventory.', 'Pre-run buffs now always start switched off; your last selection is no longer remembered.']],
   ['v48', 'Dec 2, 2026', 'Events, sanctuaries and the Endless', ['EVENTS: about once a minute something happens: Treasure Goblin (catch it for loot), Blood Moon (more monsters, +50% XP), Stampede (a fast horde with big gems), Meteor Rain (finish it untouched for a free power), Champion Hunt and The Fog (extra chests).', 'SANCTUARIES: four altars per realm, shown on the minimap. Stand inside for 4 s to wake a small horde and get a 90 s buff: Fury, Haste, Life, Fortune, or the Gamble altar (a doubled buff, but twice the monsters).', 'THE ENDLESS: after the final boss you can claim victory or keep going. Enemies grow stronger every wave and all souls of the run are at risk until you step into a portal (one every 5 waves from wave 30). Dying loses the souls. There is a separate Endless ranking.']],
@@ -5229,6 +5247,7 @@ $('againBtn').onclick = () => openSelect();
 $('pauseBtn').onclick = () => setPause(true);
 $('summonBtn').onclick = () => summonBoss();
 $('dashBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); tryDash(); });
+$('mountBtn').addEventListener('pointerdown', e => { e.preventDefault(); e.stopPropagation(); tryMount(); });
 $('muteBtn').onclick = () => { SFX.init(); $('muteBtn').classList.toggle('off', SFX.toggle()); };
 $('muteBtn').classList.toggle('off', SFX.muted);
 initVolume(); initOptions();
@@ -5469,7 +5488,7 @@ requestAnimationFrame(loop);
 
 // gancho para testes automatizados (removido do build de producao)
 //TESTHOOK-BEGIN
-window.__horda = { syncSoul: () => syncSoul(), get soulW() { return soulW; }, setRealT: v => { realT = v; }, applyMods: (m, g) => applyMods(m, g), get Pp() { return P; }, startEvent: id => startEvent(id), get EV() { return EV; }, get sanct() { return sanct; }, activateSanct: a => activateSanct(a), get BUF() { return BUF; }, startEndless: () => startEndless(), endChoice: () => endChoice(), get portal() { return portal; }, get ENDLESS() { return ENDLESS; }, setWinT: v => { winT = v; }, showCards: (t, c, r) => showCards(t, c, r), buildChoices: () => buildChoices(), get pickups() { return pickups; }, hurt: (e, d) => hurt(e, d), get bossSlain() { return bossSlain; }, recalcSyn: () => recalcSyn(), get zones() { return zones; }, get PET() { return PET; }, get gems() { return gems; }, blocked: (x, y, p) => blocked(x, y, p), los: (x, y) => { const dx = P.x - x, dy = P.y - y, L = Math.hypot(dx, dy), n = Math.ceil(L / 30); for (let i = 1; i < n; i++) if (blocked(x + dx * i / n, y + dy * i / n, 8)) return false; return true; }, get META() { return META; }, spawn: (t, x, y) => spawnEnemy(t, P.x + x, P.y + y), get bgmKey() { return bgmKey; }, gainXp: n => addXP(n), get pending() { return pending; }, hit: d => { P.inv = 0; P.evade = 0; P.shield = 0; damagePlayer(d); }, buyNode: id => buyNode(id), get P() { return P; }, get enemies() { return enemies; }, get state() { return state; }, spawnBoss: t => spawnBoss(t), spawnChampions: () => spawnChampions(), setTime: t => { time = t; }, SK, PS, openChest: b => openChest(b), makeItem: (r, t) => makeItem(r, t), get P_() { return P; }, dropItem: (r, t) => dropItem(P.x + 40, P.y, r, t), get drops() { return drops; }, openInv, closeInv, equip, get wave() { return wave; }, SFX, setMap, get MAPI() { return MAPI; }, setHero: id => { HERO = HEROES.find(h => h.id === id); }, HEROES, step: dt => update(dt), newGame: () => newGame(), setDanger: n => { DNG = n; }, get DG() { return DG; }, OPT, get hitStop() { return hitStop; }, giveSkill: (id, lvl) => { P.skills[id] = { lvl: Math.min(lvl, 5), t: 0.3, evo: lvl >= 6 }; }, SYN, NEW_SK, get nums() { return nums; }, get DM() { return DM; }, meter: c => meterHTML(c) };
+window.__horda = { tryMount: () => tryMount(), setMeta: (k, v) => { META[k] = v; }, syncSoul: () => syncSoul(), get soulW() { return soulW; }, setRealT: v => { realT = v; }, applyMods: (m, g) => applyMods(m, g), get Pp() { return P; }, startEvent: id => startEvent(id), get EV() { return EV; }, get sanct() { return sanct; }, activateSanct: a => activateSanct(a), get BUF() { return BUF; }, startEndless: () => startEndless(), endChoice: () => endChoice(), get portal() { return portal; }, get ENDLESS() { return ENDLESS; }, setWinT: v => { winT = v; }, showCards: (t, c, r) => showCards(t, c, r), buildChoices: () => buildChoices(), get pickups() { return pickups; }, hurt: (e, d) => hurt(e, d), get bossSlain() { return bossSlain; }, recalcSyn: () => recalcSyn(), get zones() { return zones; }, get PET() { return PET; }, get gems() { return gems; }, blocked: (x, y, p) => blocked(x, y, p), los: (x, y) => { const dx = P.x - x, dy = P.y - y, L = Math.hypot(dx, dy), n = Math.ceil(L / 30); for (let i = 1; i < n; i++) if (blocked(x + dx * i / n, y + dy * i / n, 8)) return false; return true; }, get META() { return META; }, spawn: (t, x, y) => spawnEnemy(t, P.x + x, P.y + y), get bgmKey() { return bgmKey; }, gainXp: n => addXP(n), get pending() { return pending; }, hit: d => { P.inv = 0; P.evade = 0; P.shield = 0; damagePlayer(d); }, buyNode: id => buyNode(id), get P() { return P; }, get enemies() { return enemies; }, get state() { return state; }, spawnBoss: t => spawnBoss(t), spawnChampions: () => spawnChampions(), setTime: t => { time = t; }, SK, PS, openChest: b => openChest(b), makeItem: (r, t) => makeItem(r, t), get P_() { return P; }, dropItem: (r, t) => dropItem(P.x + 40, P.y, r, t), get drops() { return drops; }, openInv, closeInv, equip, get wave() { return wave; }, SFX, setMap, get MAPI() { return MAPI; }, setHero: id => { HERO = HEROES.find(h => h.id === id); }, HEROES, step: dt => update(dt), newGame: () => newGame(), setDanger: n => { DNG = n; }, get DG() { return DG; }, OPT, get hitStop() { return hitStop; }, giveSkill: (id, lvl) => { P.skills[id] = { lvl: Math.min(lvl, 5), t: 0.3, evo: lvl >= 6 }; }, SYN, NEW_SK, get nums() { return nums; }, get DM() { return DM; }, meter: c => meterHTML(c) };
 //TESTHOOK-END
 }
 </script>
