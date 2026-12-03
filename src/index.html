@@ -2081,6 +2081,11 @@ function glowSpr(c) {   // brilho do item pre-desenhado (antes um gradiente novo
 let P, enemies, shots, eshots, gems, pickups, fx, parts, meteors, emeteors, corpses, decals, webs, packs, lights, nums, clouds, bossKills;
 let beams = [], rings = [], zones = [], zaps = [], mines = [];
 let time, kills, wave, spawnT, gemT, champT, pending, bannerT, shake, fireRing, breath, bossRef, packId, winT, cardsQueue, ARENA = null, pools = [];
+const LB_XP = 4;   // Limit Break: cada nivel custa 4x (+300%) de XP
+let soulW = 0, soulRawLast = 0;   // souls da run, ponderadas pelo bonus de +% souls vigente no momento em que foram ganhas
+const soulRaw = (t, k, l, b, e) => Math.floor(t / 10) + Math.floor(k / 25) + l * 2 + b * 25 + Math.round(e || 0);
+const soulMulNow = () => 1 + Math.min(100, (P && P.soulMul) || 0) / 100;
+function syncSoul() { const r = soulRaw(realT, kills, P.lvl, bossKills, evSouls); if (r > soulRawLast) { soulW += (r - soulRawLast) * soulMulNow(); soulRawLast = r; } }
 const xpNeed = l => Math.floor(5 + (l - 1) * 5 + Math.pow(l - 1, 1.7));
 
 function newGame() {
@@ -2408,7 +2413,7 @@ function spawnBoss(type) {
 function mkGem(x, y, v) { return { x, y, v, pull: false, ph: Math.random() * TAU }; }
 function addXP(v) {
   P.xp += v * P.xpMul * MAPC.xp * TUNE.xp * (EV && EV.id === 'blood' ? 1.5 : 1);
-  while (P.xp >= P.next) { P.xp -= P.next; P.lvl++; P.next = xpNeed(P.lvl); pending++; SFX.play('levelup'); fx.push({ t: 'lvl', x: P.x, y: P.y, life: .95, max: .95 }); }
+  while (P.xp >= P.next) { P.xp -= P.next; P.lvl++; P.next = xpNeed(P.lvl) * (P.lb ? LB_XP : 1); pending++; SFX.play('levelup'); fx.push({ t: 'lvl', x: P.x, y: P.y, life: .95, max: .95 }); }
   if (pending > 0 && state === 'play') openLevelUp();
 }
 function spark(x, y, col, n, spd, life, size, grav) {
@@ -2795,7 +2800,7 @@ const SANCT = {
   gamble:  { n: 'GAMBLE', c: '#b06bff', t: 'a doubled buff, but twice the monsters', on() {}, off() {} }
 };
 const evSpawn = () => (EV && EV.id === 'blood' ? 1.5 : 1) * (gambleT > 0 ? 2 : 1);
-function resetWorldExtras() { EV = null; evAcc = 0; evNextAt = 90; evLast = ''; evSouls = 0; ENDLESS = false; E_SNAP = null; portal = null; portalWave = 0; sanct = null; BUF = {}; gambleT = 0; }
+function resetWorldExtras() { soulW = 0; soulRawLast = 0; EV = null; evAcc = 0; evNextAt = 90; evLast = ''; evSouls = 0; ENDLESS = false; E_SNAP = null; portal = null; portalWave = 0; sanct = null; BUF = {}; gambleT = 0; }
 function startEvent(id) {
   const D = EVDEF[id]; EV = { id, t: D.d, max: D.d, k: 0, hits0: RS.hits, gob: null }; evLast = id;
   showBanner(D.n, D.c); SFX.play('scream');
@@ -2885,7 +2890,7 @@ function endChoice() {
 }
 function startEndless() {
   $('endChoice').classList.add('hidden');
-  ENDLESS = true; E_SNAP = { realT, kills, lvl: P.lvl, bossKills, evS: evSouls };
+  ENDLESS = true; E_SNAP = { realT, kills, lvl: P.lvl, bossKills, evS: evSouls, sw: (syncSoul(), soulW), sr: soulRawLast };
   ARENA = null; pools = []; beams = []; rings = []; fireRing = null; breath = null; bossRef = null; winT = -1;
   enemies.length = 0; eshots.length = 0; emeteors.length = 0; gems.length = 0; pickups.length = 0; zones = []; zaps = []; mines = []; clouds.length = 0; packs = {};
   P.x = 0; P.y = 0; P.hp = P.maxHp; P.inv = 3; if (PET) { PET.x = 0; PET.y = 10; PET.st = 'follow'; }
@@ -2946,7 +2951,7 @@ function update(dt) {
   if (P && state === 'play' && P.maxHp > 0) RS.minHp = Math.min(RS.minHp, P.hp / P.maxHp);
   petUpdate(dt);
   navUpdate(dt);
-  time += dt; realT += dt;
+  time += dt; realT += dt; syncSoul();
   if (realT > 1.5 && realT < 2) tip('move', ('ontouchstart' in window) || navigator.maxTouchPoints > 0 ? 'Drag on the screen to move. Tap the dash and potion buttons.' : 'WASD to move · Space to dash · 1-4 for potions · I for inventory.');
   if (P.startCards > 0 && state === 'play') { const n = P.startCards; P.startCards = 0; for (let i = 0; i < n; i++) { P.lvl++; pending++; } P.next = xpNeed(P.lvl); openLevelUp(); }
   let nw = Math.floor(time / 30) + 1;
@@ -4250,7 +4255,7 @@ function renderSkillBar() {
 // itens, inventário e cinto
 // =====================================================================
 const BAG_MAX = 32;
-const RAR = { normal: { n: 'Normal', c: '#d8d8d8' }, magic: { n: 'Magic', c: '#7480ff' }, rare: { n: 'Rare', c: '#ffe25a' }, unique: { n: 'Unique', c: '#ff9a2e' }, relic: { n: 'Relic', c: '#4fe0c0' } };
+const RAR = { normal: { n: 'Normal', c: '#d8d8d8' }, magic: { n: 'Magic', c: '#7480ff' }, rare: { n: 'Rare', c: '#ffe25a' }, unique: { n: 'Unique', c: '#ff9a2e' }, relic: { n: 'Soul Relic', c: '#3dff5e' } };
 const SLOTS = ['elmo', 'amuleto', 'arma', 'escudo', 'armadura', 'anel1', 'anel2', 'luvas', 'botas'];
 const SLOT_N = { elmo: 'HELM', amuleto: 'AMULET', arma: 'WEAPON', escudo: 'SHIELD', armadura: 'ARMOR', anel1: 'RING', anel2: 'RING', luvas: 'GLOVES', botas: 'BOOTS' };
 const GEN = { escudo: 'm', arma: 'f', elmo: 'm', amuleto: 'm', armadura: 'f', luvas: 'fp', anel: 'm', botas: 'fp' };
@@ -4270,7 +4275,7 @@ const AFX = [
   { id: 'abate', r: [1, 3], pre: 'Vampiric', suf: 'of the Vampire' },
   { id: 'thorn', r: [15, 40], pre: 'Spiked', suf: 'of Thorns', only: ['escudo', 'armadura'] },
   { id: 'bossd', r: [6, 20] }, { id: 'elited', r: [6, 20] }, { id: 'leech', r: [1, 3] }, { id: 'lowd', r: [8, 25] },
-  { id: 'fulld', r: [6, 18] }, { id: 'souls', r: [5, 15] }, { id: 'find', r: [8, 25] }, { id: 'dr', r: [2, 6] },
+  { id: 'fulld', r: [6, 18] }, { id: 'find', r: [8, 25] }, { id: 'dr', r: [2, 6] },
 ];
 const LEECH_CAP = [0.8, 0.8, 1.2, 2.5, 3.5], LEECH_EFF = [0.5, 0.5, 0.6, 1, 1.2], LEECH_CH = [0.2, 0.2, 0.3, 0.65, 0.8], LEECH_R = [[1, 1], [1, 1], [1, 2], [2, 4], [3, 5]];
 const DOWN = [{ id: 'vel', r: [3, 8] }, { id: 'vida', r: [10, 30] }, { id: 'dmg', r: [4, 10] }, { id: 'cdr', r: [3, 8] }, { id: 'area', r: [4, 10] }, { id: 'xp', r: [4, 10] }, { id: 'regen', r: [0.3, 0.8], dec: 1 }];
@@ -4281,7 +4286,7 @@ const MODTXT = {
   cdr: v => v >= 0 ? `-${v}% cooldown` : `+${-v}% cooldown`, crit: v => `${sgn(v)}% critical chance`, critd: v => `${sgn(v)}% critical damage`, xp: v => `${sgn(v)}% experience`,
   ima: v => `${sgn(v)}% pickup radius`, esq: v => `${sgn(v)}% evasion chance`, abate: v => `+${v} life per kill`, thorn: v => `reflects ${v}% of damage taken`,
   bossd: v => `+${v}% damage to bosses`, elited: v => `+${v}% damage to champions`, leech: v => `${v}% of damage dealt returns as life`,
-  lowd: v => `+${v}% damage below half life`, fulld: v => `+${v}% damage while above 90% life`, souls: v => `+${v}% souls at end of run`,
+  lowd: v => `+${v}% damage below half life`, fulld: v => `+${v}% damage while above 90% life`, souls: v => `+${v}% souls from every kill, level and boss while equipped`,
   find: v => `+${v}% item find`, dr: v => `-${v}% damage taken`
 };
 const WCLS = { h2: [0, 1, 2, 3, 5, 7, 8, 9, 10, 11], h1: [4, 6, 56, 57], wand: [58, 59] };
@@ -4344,18 +4349,18 @@ const UNIQ = [
   { name: 'Wizard\'s Folly', type: 'elmo', ic: 5, mods: { cdr: 14, area: 14, dmg: 14, vida: -30 } },
   { name: 'Shroud of a Thousand Eyes', type: 'armadura', ic: 6, mods: { esq: 6, vida: 30, crit: 4, find: 15 } },
   { name: 'Emberplate', type: 'armadura', ic: 5, mods: { arm: 5, thorn: 60, regen: 1, vel: -8 } },
-  { name: 'Mantle of the Wanderer King', type: 'armadura', ic: 7, mods: { xp: 20, vel: 10, souls: 15, dr: 6 } },
+  { name: 'Mantle of the Wanderer King', type: 'armadura', ic: 7, mods: { xp: 20, vel: 10, dr: 6 } },
   { name: 'Crystal Bulwark', type: 'armadura', ic: 8, mods: { dr: 18, vida: 70, cdr: -10 } },
   { name: 'Gauntlets of Ruin', type: 'luvas', ic: 2, mods: { dmg: 18, critd: 30, lowd: 25 } },
   { name: 'Thieving Hands', type: 'luvas', ic: 0, mods: { find: 30, ima: 50, crit: 4, leech: 2 } },
-  { name: 'Boots of the Gravewalker', type: 'botas', ic: 3, mods: { vel: 14, regen: 1, souls: 12, fulld: 20 } },
+  { name: 'Boots of the Gravewalker', type: 'botas', ic: 3, mods: { vel: 14, regen: 1, fulld: 20 } },
   { name: 'Sabatons of Pursuit', type: 'botas', ic: 2, mods: { vel: 16, elited: 25, dr: 6, vida: -15 } },
   { name: 'Seal of the Bloodmoon', type: 'anel', ic: 0, mods: { leech: 5, critd: 25, lowd: 30 } },
   { name: 'Ring of Endless Winter', type: 'anel', ic: 4, mods: { cdr: 12, area: 12, dr: 8, xp: -8 } },
-  { name: 'Gambler\'s Band', type: 'anel', ic: 6, mods: { find: 40, souls: 20, dmg: -10, crit: 5 } },
+  { name: 'Gambler\'s Band', type: 'anel', ic: 6, mods: { find: 40, dmg: -10, crit: 5 } },
   { name: 'Loop of the Titan Slayer', type: 'anel', ic: 7, mods: { bossd: 35, elited: 20, vel: -6 } },
   { name: 'Eye of the Hollow Sovereign', type: 'amuleto', ic: 3, mods: { bossd: 28, critd: 35, vida: -25 } },
-  { name: 'Soulweaver\'s Pendant', type: 'amuleto', ic: 0, mods: { souls: 25, xp: 18, regen: 2 } },
+  { name: 'Wayfinder\'s Pendant', type: 'amuleto', ic: 0, mods: { ima: 40, xp: 18, regen: 2 } },
   { name: 'Heart of Embers', type: 'amuleto', ic: 5, mods: { fulld: 30, vida: 45, leech: 3 } },
   { name: 'Talisman of the Last Breath', type: 'amuleto', ic: 7, mods: { lowd: 40, dr: 10, esq: 5 } },
 ];
@@ -4364,7 +4369,7 @@ function lootDrop(x, y, rar) {
   if (rar === 'normal' && Math.random() < ml('dNormal') * 0.15) rar = 'magic';     // Scavenger
   if (rar === 'magic' && Math.random() < ml('dMagic') * 0.07) rar = 'rare';        // Arcane Scent
   if (rar === 'rare' && Math.random() < ml('dRare') * 0.02) rar = 'unique';        // Golden Eye
-  if ((rar === 'magic' || rar === 'rare') && Math.random() < 0.08) rar = 'relic';  // Relic: sem status de combate, so almas e XP
+  if ((rar === 'magic' || rar === 'rare') && Math.random() < 0.012) rar = 'relic';  // Soul Relic: rara; so +% souls, sem nenhum outro status
   if (rar === 'normal') { gems.push(mkGem(x, y, 5)); return; }                      // item Normal nao cai: vira XP
   dropItem(x, y, rar);
 }
@@ -4388,8 +4393,7 @@ function makeItem(rar, type) {
   }
   if (rar === 'relic') {   // grupo sem status de combate: so +% almas e (as vezes) +% XP. Corrida dificil, mais almas
     type = type || pick(['arma', 'escudo', 'elmo', 'amuleto', 'armadura', 'luvas', 'anel', 'botas']);
-    const L = IBASE[type], [ic, base] = type === 'arma' ? [0, 'Staff'] : pick(L), mods = { souls: 6 + ((Math.random() * 9) | 0) };
-    if (Math.random() < 0.6) mods.xp = 6 + ((Math.random() * 9) | 0);
+    const L = IBASE[type], [ic, base] = type === 'arma' ? [0, 'Staff'] : pick(L), mods = { souls: 12 + ((Math.random() * 14) | 0) };   // so +% souls (12-25), nenhum outro status
     return { type, rar, ic, base, name: pick(RELIC_N[type]), mods, h2: false, wand: false };
   }
   type = type || pick(['arma', 'arma', 'escudo', 'escudo', 'elmo', 'amuleto', 'armadura', 'luvas', 'anel', 'anel', 'botas']);
@@ -4451,7 +4455,7 @@ function applyMods(m, sg) {
     else if (k === 'leech') P.leech = (P.leech || 0) + v;
     else if (k === 'lowd') P.lowDmg = (P.lowDmg || 0) + v;
     else if (k === 'fulld') P.fullDmg = (P.fullDmg || 0) + v;
-    else if (k === 'souls') P.soulMul = (P.soulMul || 0) + v;
+    else if (k === 'souls') { syncSoul(); P.soulMul = (P.soulMul || 0) + v; }   // fecha o periodo anterior com o bonus antigo
     else if (k === 'find') P.dropMul += v / 100;
     else if (k === 'dr') P.dr = (P.dr || 0) + v;
   }
@@ -4539,7 +4543,7 @@ function unequip(sl) {
   applyMods(it.mods, -1); delete P.equip[sl]; P.bag.push(it); invSel = { k: 'bag', i: P.bag.length - 1 }; renderInv();
 }
 function discard(i) { P.bag.splice(i, 1); invSel = null; renderInv(); }
-const RAR_GLOW = { normal: 0, magic: 8, rare: 12, unique: 18, relic: 12 };
+const RAR_GLOW = { normal: 0, magic: 8, rare: 12, unique: 18, relic: 20 };
 function rarStyle(rar, bl) {
   const c = RAR[rar].c, g = RAR_GLOW[rar];
   return `border:2px solid ${c};background:radial-gradient(circle at 50% 45%,${c}${rar === 'normal' ? '18' : '38'},#0a0807 78%);box-shadow:inset 0 0 ${bl}px #000${g ? `,0 0 ${g}px ${c}${rar === 'unique' ? 'aa' : '66'},inset 0 0 ${g}px ${c}44` : ''}`;
@@ -4581,7 +4585,7 @@ function renderInv() {
     tip.querySelectorAll('.soulrow button').forEach(b => b.onclick = () => { const i = +b.parentNode.dataset.i; setSoul(P.soul === i ? null : i); renderInv(); });
   } else tip.innerHTML = 'Tap an item to see its stats. Bosses and champions drop items. Border colour shows the grade: grey normal, blue magic, yellow rare, orange unique. The slot beside the helm holds a Soul.';
   const pc = v => Math.round(v * 100) + '%';
-  $('invStats').innerHTML = `<span>Life <b>${Math.ceil(P.hp)}/${Math.round(P.maxHp)}</b></span><span>Damage <b>${pc(P.dmgMul)}</b></span><span>Crit <b>${pc(P.crit)}</b></span><span>Crit dmg <b>×${P.critDmg.toFixed(2)}</b></span><span>Armor <b>${P.armor}</b></span><span>Evasion <b>${pc(Math.min(0.6, P.evade))}</b></span><span>Speed <b>${Math.round(P.speed)}</b></span><span>Cooldown <b>${pc(cdEff())}</b></span><span>Regen <b>${Math.max(0, P.regen).toFixed(1)}/s</b></span><span>Life per kill <b>${P.onKill}</b></span>${P.lb ? `<span title="Every power is maxed: each level gives +2% damage, +4 life and a little speed and cooldown">Limit Break <b>${P.lb}</b></span>` : ''}`;
+  $('invStats').innerHTML = `<span>Life <b>${Math.ceil(P.hp)}/${Math.round(P.maxHp)}</b></span><span>Damage <b>${pc(P.dmgMul)}</b></span><span>Crit <b>${pc(P.crit)}</b></span><span>Crit dmg <b>×${P.critDmg.toFixed(2)}</b></span><span>Armor <b>${P.armor}</b></span><span>Evasion <b>${pc(Math.min(0.6, P.evade))}</b></span><span>Speed <b>${Math.round(P.speed)}</b></span><span>Cooldown <b>${pc(cdEff())}</b></span><span>Regen <b>${Math.max(0, P.regen).toFixed(1)}/s</b></span><span>Life per kill <b>${P.onKill}</b></span>${P.soulMul ? `<span title="Applies to souls earned while the item is equipped">Souls <b>+${Math.min(100, Math.round(P.soulMul))}%</b></span>` : ''}${P.lb ? `<span title="Every power is maxed: each level gives +2% damage, +4 life and a little speed and cooldown">Limit Break <b>${P.lb}</b></span>` : ''}`;
 }
 function openInv() { if (state !== 'play') return; state = 'inv'; joy.on = false; invSel = null; $('invBtn').classList.remove('new'); renderInv(); $('inv').classList.remove('hidden'); }
 function closeInv() { if (state !== 'inv') return; state = 'play'; $('inv').classList.add('hidden'); }
@@ -4711,13 +4715,13 @@ function openLevelUp() {
     const n = pending; pending = 0;
     let got = 0;
     for (let i = 0; i < n; i++) {   // LIMIT BREAK: com tudo no maximo, cada nivel da um bonus permanente (e uma poção a cada 5)
-      P.lb = (P.lb || 0) + 1; P.dmgMul += 0.02; P.speed *= 1.003; P.cdMul *= 0.995;
+      P.lb = (P.lb || 0) + 1; P.next = xpNeed(P.lvl) * LB_XP; P.xp = Math.min(P.xp, P.next * 0.9); P.dmgMul += 0.02; P.speed *= 1.003; P.cdMul *= 0.995;
       { const fr = P.hp / Math.max(1, P.maxHp); P.maxHp += 4; P.hp = Math.min(P.maxHp, fr * P.maxHp + 4); }
       if (P.lb % 5 === 0) { if (P.belt.length < P.beltMax) { P.belt.push(1); got++; } else P.hp = Math.min(P.maxHp, P.hp + P.maxHp * 0.25); }
     }
     renderBelt(); SFX.play('potion');
     addNum(P.x, P.y - 50, 'LIMIT BREAK ' + P.lb + (got ? ' · +Potion' : ''), '#ffd24a', 14);
-    tip('limitbreak', 'LIMIT BREAK: every power you own is at max level, so each new level now gives a permanent bonus instead: +2% damage, +4 max life, a bit of speed and cooldown, and a potion every 5 levels.');
+    tip('limitbreak', 'LIMIT BREAK: every power you own is at max level, so each new level now gives a permanent bonus instead: +2% damage, +4 max life, a bit of speed and cooldown, and a potion every 5 levels. Levels also cost 4x more XP from here on.');
     return;
   }
   showCards('LEVEL UP', ch, true);
@@ -4776,9 +4780,12 @@ function gameOver(win) {
   $('overTitle').style.color = win ? '#e0b050' : '#c8202a';
   $('stats').innerHTML = `<span>Time</span><b>${fmtTime(realT)}</b><span>Level</span><b>${P.lvl}</b><span>Kills</span><b>${kills}</b><span>Wave</span><b>${wave}</b>${DNG ? `<span>Danger</span><b>${DNG} · ${DANGER[DNG].name}</b>` : ''}<span>Best</span><b>${fmtTime(b.t)}${b.win ? ' (victory)' : ''}${isBest ? ' ★' : ''}</b>`;
   $('dmOver').innerHTML = meterHTML(false);
-  const S0 = ENDLESS && E_SNAP ? E_SNAP : { realT, kills, lvl: P.lvl, bossKills, evS: evSouls };   // no Endless as souls vem do momento da vitoria sobre o chefe final
+  syncSoul();
+  const S0 = ENDLESS && E_SNAP ? E_SNAP : { realT, kills, lvl: P.lvl, bossKills, evS: evSouls, sw: soulW, sr: soulRawLast };   // no Endless as souls vem do momento da vitoria sobre o chefe final
   const sT = Math.floor(S0.realT / 10), sK = Math.floor(S0.kills / 25), sL = S0.lvl * 2, sB = S0.bossKills * 25, sW = won ? 100 : 0, sE = Math.round(S0.evS || 0);
-  const raw = sT + sK + sL + sB + sW + sE, mult = MAPC.souls * DG.souls * (MAPI === dailyRealm() ? DAILY_MUL : 1) * TUNE.souls * 0.2 * (1 + ml('ganancia') * 0.08) * (1 + Math.min(100, P.soulMul || 0) / 100);
+  // o bonus de +% souls so vale para o que foi ganho enquanto o item estava equipado; o bonus da vitoria usa a media da run (trocar de set no chefe nao adianta)
+  const avgM = S0.sr > 0 ? S0.sw / S0.sr : 1;
+  const raw = S0.sw + sW * avgM, mult = MAPC.souls * DG.souls * (MAPI === dailyRealm() ? DAILY_MUL : 1) * TUNE.souls * 0.2 * (1 + ml('ganancia') * 0.08);
   const souls = lostRun ? 0 : Math.round(raw * mult);
   chalCheck();
   let unlockMsg = runChal.length ? 'Challenge complete — skin unlocked: ' + runChal.join(', ') : '';
@@ -4787,7 +4794,7 @@ function gameOver(win) {
   if (won) { META.sl = META.sl || []; if (!META.sl.includes(MAPI)) { META.sl.push(MAPI); if (META.slEq == null || META.slEq < 0) META.slEq = MAPI; unlockMsg += (unlockMsg ? ' · ' : '') + SOULS[MAPI].n + ' obtained (' + SOULS[MAPI].d + ')'; } }
   if (lostRun) unlockMsg += (unlockMsg ? ' · ' : '') + 'The souls of this run were lost in the Endless.';
   META.souls += souls; META.total = (META.total || 0) + souls; saveMeta();
-  $('soulsGain').innerHTML = (unlockMsg ? `<span style="color:#e0b050;display:block;margin-bottom:6px">${unlockMsg}</span>` : '') + `+${souls} souls <small style="color:#8a7a9a;font-size:12px;display:block;font-weight:400">time ${sT} · kills ${sK} · level ${sL}${sB ? ' · bosses ' + sB : ''}${sW ? ' · victory ' + sW : ''} = ${raw} × ${mult.toFixed(2)} (realm, Danger and bonuses) — you now have ${META.souls}</small>`;
+  $('soulsGain').innerHTML = (unlockMsg ? `<span style="color:#e0b050;display:block;margin-bottom:6px">${unlockMsg}</span>` : '') + `+${souls} souls <small style="color:#8a7a9a;font-size:12px;display:block;font-weight:400">time ${sT} · kills ${sK} · level ${sL}${sB ? ' · bosses ' + sB : ''}${sW ? ' · victory ' + sW : ''} = ${Math.round(raw)}${avgM > 1.005 ? ' (soul items: avg +' + Math.round((avgM - 1) * 100) + '%)' : ''} × ${mult.toFixed(2)} (realm, Danger and bonuses) — you now have ${META.souls}</small>`;
   $('cardsBox').classList.add('hidden'); document.body.classList.remove('cardsOpen');
   $('over').classList.remove('hidden');
   $('hud').classList.add('hidden');
@@ -4990,6 +4997,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v50', 'Dec 3, 2026', 'Limit Break XP and Soul Relics', ['LIMIT BREAK: once every power is maxed, each level costs 4x the XP (+300%), so fast farming no longer snowballs levels.', 'SOUL RELICS (green) are now rare and carry ONLY +% souls (12-25%), no other stat. Soul bonuses were removed from every other item, including uniques.', 'The +% souls bonus now counts at the moment you earn the souls (time, kills, levels, bosses, events) while the item is equipped. Swapping to a full soul set only at the boss no longer works; the victory bonus uses the average bonus of the whole run.', 'Inventory stats show your current Souls bonus.']],
   ['v49', 'Dec 3, 2026', 'Next boss, Limit Break, inventory', ['NEXT BOSS: a small line at the top of the screen shows the next boss wave and its name (hidden during boss fights, the arena and Endless).', 'LIMIT BREAK explained: when every power is maxed, each level gives +2% damage, +4 max life, a little speed and cooldown, and a potion every 5 levels. A tip explains it the first time, and the count shows in the inventory stats.', 'Item tooltips no longer scroll: the comparison panel is more compact.', 'New button: DISCARD ALL RARE in the inventory.', 'Pre-run buffs now always start switched off; your last selection is no longer remembered.']],
   ['v48', 'Dec 2, 2026', 'Events, sanctuaries and the Endless', ['EVENTS: about once a minute something happens: Treasure Goblin (catch it for loot), Blood Moon (more monsters, +50% XP), Stampede (a fast horde with big gems), Meteor Rain (finish it untouched for a free power), Champion Hunt and The Fog (extra chests).', 'SANCTUARIES: four altars per realm, shown on the minimap. Stand inside for 4 s to wake a small horde and get a 90 s buff: Fury, Haste, Life, Fortune, or the Gamble altar (a doubled buff, but twice the monsters).', 'THE ENDLESS: after the final boss you can claim victory or keep going. Enemies grow stronger every wave and all souls of the run are at risk until you step into a portal (one every 5 waves from wave 30). Dying loses the souls. There is a separate Endless ranking.']],
   ['v47', 'Dec 2, 2026', 'Balance pass, Limit Break and Realm of the Day', ['Realms 4 and 5 are less brutal: enemy life and damage lowered (Burning Hells x7.5 to x6.5 life, Void Citadel x12 to x9.5), which also shortens the final bosses.', 'Armor can now remove at most 65% of a hit, so it no longer erases all damage in the early realms.', 'Soul Drain, Cyclone, Earth Spikes, Proximity Mines and Thunder Strike deal more damage.', 'LIMIT BREAK: once every power is maxed, each level gives +2% damage, +4 life and a little speed and cooldown (and a potion every 5).', 'REALM OF THE DAY: one unlocked realm changes every day and gives +50% souls.', 'Better performance on phones: dynamic resolution, cheaper gems and effect caps.']],
@@ -5461,7 +5469,7 @@ requestAnimationFrame(loop);
 
 // gancho para testes automatizados (removido do build de producao)
 //TESTHOOK-BEGIN
-window.__horda = { startEvent: id => startEvent(id), get EV() { return EV; }, get sanct() { return sanct; }, activateSanct: a => activateSanct(a), get BUF() { return BUF; }, startEndless: () => startEndless(), endChoice: () => endChoice(), get portal() { return portal; }, get ENDLESS() { return ENDLESS; }, setWinT: v => { winT = v; }, showCards: (t, c, r) => showCards(t, c, r), buildChoices: () => buildChoices(), get pickups() { return pickups; }, hurt: (e, d) => hurt(e, d), get bossSlain() { return bossSlain; }, recalcSyn: () => recalcSyn(), get zones() { return zones; }, get PET() { return PET; }, get gems() { return gems; }, blocked: (x, y, p) => blocked(x, y, p), los: (x, y) => { const dx = P.x - x, dy = P.y - y, L = Math.hypot(dx, dy), n = Math.ceil(L / 30); for (let i = 1; i < n; i++) if (blocked(x + dx * i / n, y + dy * i / n, 8)) return false; return true; }, get META() { return META; }, spawn: (t, x, y) => spawnEnemy(t, P.x + x, P.y + y), get bgmKey() { return bgmKey; }, gainXp: n => addXP(n), get pending() { return pending; }, hit: d => { P.inv = 0; P.evade = 0; P.shield = 0; damagePlayer(d); }, buyNode: id => buyNode(id), get P() { return P; }, get enemies() { return enemies; }, get state() { return state; }, spawnBoss: t => spawnBoss(t), spawnChampions: () => spawnChampions(), setTime: t => { time = t; }, SK, PS, openChest: b => openChest(b), makeItem: (r, t) => makeItem(r, t), get P_() { return P; }, dropItem: (r, t) => dropItem(P.x + 40, P.y, r, t), get drops() { return drops; }, openInv, closeInv, equip, get wave() { return wave; }, SFX, setMap, get MAPI() { return MAPI; }, setHero: id => { HERO = HEROES.find(h => h.id === id); }, HEROES, step: dt => update(dt), newGame: () => newGame(), setDanger: n => { DNG = n; }, get DG() { return DG; }, OPT, get hitStop() { return hitStop; }, giveSkill: (id, lvl) => { P.skills[id] = { lvl: Math.min(lvl, 5), t: 0.3, evo: lvl >= 6 }; }, SYN, NEW_SK, get nums() { return nums; }, get DM() { return DM; }, meter: c => meterHTML(c) };
+window.__horda = { syncSoul: () => syncSoul(), get soulW() { return soulW; }, setRealT: v => { realT = v; }, applyMods: (m, g) => applyMods(m, g), get Pp() { return P; }, startEvent: id => startEvent(id), get EV() { return EV; }, get sanct() { return sanct; }, activateSanct: a => activateSanct(a), get BUF() { return BUF; }, startEndless: () => startEndless(), endChoice: () => endChoice(), get portal() { return portal; }, get ENDLESS() { return ENDLESS; }, setWinT: v => { winT = v; }, showCards: (t, c, r) => showCards(t, c, r), buildChoices: () => buildChoices(), get pickups() { return pickups; }, hurt: (e, d) => hurt(e, d), get bossSlain() { return bossSlain; }, recalcSyn: () => recalcSyn(), get zones() { return zones; }, get PET() { return PET; }, get gems() { return gems; }, blocked: (x, y, p) => blocked(x, y, p), los: (x, y) => { const dx = P.x - x, dy = P.y - y, L = Math.hypot(dx, dy), n = Math.ceil(L / 30); for (let i = 1; i < n; i++) if (blocked(x + dx * i / n, y + dy * i / n, 8)) return false; return true; }, get META() { return META; }, spawn: (t, x, y) => spawnEnemy(t, P.x + x, P.y + y), get bgmKey() { return bgmKey; }, gainXp: n => addXP(n), get pending() { return pending; }, hit: d => { P.inv = 0; P.evade = 0; P.shield = 0; damagePlayer(d); }, buyNode: id => buyNode(id), get P() { return P; }, get enemies() { return enemies; }, get state() { return state; }, spawnBoss: t => spawnBoss(t), spawnChampions: () => spawnChampions(), setTime: t => { time = t; }, SK, PS, openChest: b => openChest(b), makeItem: (r, t) => makeItem(r, t), get P_() { return P; }, dropItem: (r, t) => dropItem(P.x + 40, P.y, r, t), get drops() { return drops; }, openInv, closeInv, equip, get wave() { return wave; }, SFX, setMap, get MAPI() { return MAPI; }, setHero: id => { HERO = HEROES.find(h => h.id === id); }, HEROES, step: dt => update(dt), newGame: () => newGame(), setDanger: n => { DNG = n; }, get DG() { return DG; }, OPT, get hitStop() { return hitStop; }, giveSkill: (id, lvl) => { P.skills[id] = { lvl: Math.min(lvl, 5), t: 0.3, evo: lvl >= 6 }; }, SYN, NEW_SK, get nums() { return nums; }, get DM() { return DM; }, meter: c => meterHTML(c) };
 //TESTHOOK-END
 }
 </script>
