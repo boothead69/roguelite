@@ -3579,6 +3579,7 @@ function drawHero() {
     for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]]) { ctx.imageSmoothingEnabled = false; ctx.drawImage(HS.k, frame * 64, row * 64, 64, sh, hx - 32 * sc + dx, hy - 60 * sc + dy, 64 * sc, sh * sc); }
     ctx.globalAlpha = prevA; ctx.imageSmoothingEnabled = true;
   }
+  P.dsx = hx; P.dsy = hy; P.dsh = sh;   // posicao real do heroi na tela (montado fica na sela): usada pela silhueta por cima da horda
   const okH = drawLPC(hid, hx, hy, sc, row, frame, '', sh);
   if (okH && HS && HS.r) { const prevA = ctx.globalAlpha; ctx.globalAlpha = prevA * 0.55; ctx.imageSmoothingEnabled = false; ctx.drawImage(HS.r, frame * 64, row * 64, 64, sh, hx - 32 * sc, hy - 60 * sc, 64 * sc, sh * sc); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = prevA; }
   ctx.globalAlpha = 1;
@@ -3873,7 +3874,7 @@ function draw() {
     const sc = LPC_SCALE[HERO.id];
     ctx.strokeStyle = 'rgba(255,225,150,.85)'; ctx.lineWidth = 2; ctx.beginPath(); ctx.ellipse(P.x, P.y, 20 * sc, 7.5 * sc, 0, 0, TAU); ctx.stroke();   // anel no chao, por cima da horda
     ctx.globalAlpha = 0.42;
-    drawLPC(HERO.id, P.x, P.y, sc, dirRow(P.fx, P.fy), P.moving ? Math.floor(P.walk * 0.9) % 8 : 0, '');
+    drawLPC(HERO.id, P.dsx ?? P.x, P.dsy ?? P.y, sc, dirRow(P.fx, P.fy), P.moving ? Math.floor(P.walk * 0.9) % 8 : 0, '', P.dsh || 64);
     ctx.globalAlpha = 1;
   }
   if (heroOrb) lights.push({ x: heroOrb[0], y: heroOrb[1], r: 60, i: .5 });
@@ -5019,6 +5020,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v53', 'Dec 3, 2026', 'Horse fix', ['FIXED: while riding, a second ghost copy of your hero appeared inside the horse. It was the see-through silhouette that shows the hero above monsters, drawn at the standing position. It now follows the rider.']],
   ['v52', 'Dec 3, 2026', 'New War Horse sprite', ['The horse was redrawn from scratch as a 3D-rendered, outlined sprite in all four directions, with a proper gallop cycle: hooves now touch the ground and the rider sits in the saddle with legs on the horse instead of overlapping it.']],
   ['v51', 'Dec 3, 2026', 'War Horse', ['NEW TALENT: War Horse (Fortune tree, after Light Steps, 250/500/900 souls). Press Q or the HORSE button to ride for 4/5/6 seconds at +50% speed. Cooldown 45/38/30 s.', 'Any hero can use it. The horse does not trample: monsters still hurt you on contact, so it is for escaping, not for charging.', 'Hand-drawn animated horse in all four directions with a gallop cycle.']],
   ['v50', 'Dec 3, 2026', 'Limit Break XP and Soul Relics', ['LIMIT BREAK: once every power is maxed, each level costs 4x the XP (+300%), so fast farming no longer snowballs levels.', 'SOUL RELICS (green) are now rare and carry ONLY +% souls (12-25%), no other stat. Soul bonuses were removed from every other item, including uniques.', 'The +% souls bonus now counts at the moment you earn the souls (time, kills, levels, bosses, events) while the item is equipped. Swapping to a full soul set only at the boss no longer works; the victory bonus uses the average bonus of the whole run.', 'Inventory stats show your current Souls bonus.']],
