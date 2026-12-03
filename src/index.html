@@ -2997,7 +2997,7 @@ function update(dt) {
   const mv = moveInput(), MM = ARENA ? 1e9 : M;
   for (const pl of pools) if (pl.warn <= 0 && (pl.x - P.x) ** 2 + (pl.y - P.y) ** 2 < pl.r * pl.r) slowMul = Math.min(slowMul, pl.slow || 0.75);
   P.dashCd = Math.max(0, P.dashCd - dt);
-  P.mountCd = Math.max(0, (P.mountCd || 0) - dt); if (P.mountT > 0) { P.mountT = Math.max(0, P.mountT - dt); if (P.moving) { P.mAnim = (P.mAnim || 0) + dt * 15; if ((P.dustT = (P.dustT || 0) - dt) <= 0) { P.dustT = 0.07; spark(P.x - P.fx * 22, P.y - 2, '#b8a484', 2, 70, .45, 2.5, 0); } } }
+  P.mountCd = Math.max(0, (P.mountCd || 0) - dt); if (P.mountT > 0) { P.mountT = Math.max(0, P.mountT - dt); if (P.moving) { P.mAnim = (P.mAnim || 0) + dt * 20; if ((P.dustT = (P.dustT || 0) - dt) <= 0) { P.dustT = 0.07; spark(P.x - P.fx * 34, P.y - 2, '#b8a484', 2, 70, .45, 2.5, 0); } } }
   for (const g of P.ghosts) g.t -= dt;
   P.ghosts = P.ghosts.filter(g => g.t > 0);
   if (P.dashT > 0) {
@@ -3533,7 +3533,8 @@ function drawEnemy(e) {
   if (e.boss) lights.push({ x: e.x, y: e.y - h * 0.4, r: Math.max(150, h * 1.2), i: .6 });
 }
 const MOUNT_DUR = () => 3 + ml('montaria'), MOUNT_CD = () => [0, 45, 38, 30][ml('montaria')] || 0;
-const horseImg = new Image(); horseImg.src = 'sprites/horse.png?v=51';
+const horseImg = new Image(); horseImg.src = 'sprites/horse.png?v=52';
+const HORSE_AN = [[[64.0, 41.7], [64.0, 41.7], [64.0, 43.5], [64.0, 43.5], [64.0, 41.7], [64.0, 41.7], [64.0, 43.5], [64.0, 43.5], [64.0, 42.6]], [[63.1, 42.2], [63.1, 42.2], [63.1, 43.9], [63.1, 43.9], [63.1, 42.2], [63.1, 42.2], [63.1, 43.9], [63.1, 43.9], [63.1, 43.1]], [[64.0, 42.6], [64.0, 42.7], [64.0, 44.4], [64.0, 44.4], [64.0, 42.6], [64.0, 42.7], [64.0, 44.4], [64.0, 44.4], [64.0, 43.5]], [[64.9, 42.2], [64.9, 42.2], [64.9, 43.9], [64.9, 43.9], [64.9, 42.2], [64.9, 42.2], [64.9, 43.9], [64.9, 43.9], [64.9, 43.1]]];   // ancora do quadril do cavaleiro [x,y] por direcao e quadro (celula 128x112, chao em y=92)
 function tryMount() {
   if (state !== 'play' || !ml('montaria') || P.mountCd > 0 || P.mountT > 0) return;
   P.mountT = MOUNT_DUR(); P.mountCd = MOUNT_CD(); P.mAnim = 0;
@@ -3563,24 +3564,28 @@ function drawHero() {
   drawShadow(P.x, P.y, (MT ? 24 : 13) * sc, (MT ? 7 : 4.5) * sc);
   const row = dirRow(P.fx, P.fy), frame = P.moving ? Math.floor(P.walk * 0.9) % 8 : 0;
   if (blink) ctx.globalAlpha = 0.5;   // pisca sem sumir
-  const sh = MT ? 44 : 64, hy = MT ? P.y - (row === 1 || row === 3 ? 38 : 31) * sc + 16 * sc : P.y;   // montado: so o tronco do heroi, sentado na sela
-  if (MT) { const hf = P.moving ? Math.floor(P.mAnim || 0) % 8 : 8; ctx.imageSmoothingEnabled = false; ctx.drawImage(horseImg, hf * 96, row * 64, 96, 64, P.x - 48 * sc, P.y - 61 * sc, 96 * sc, 64 * sc); ctx.imageSmoothingEnabled = true; }
+  let sh = 64, hy = P.y, hx = P.x;
+  if (MT) {   // montado: cavalo no chao (celula 128x112, casco em y=92) e so o tronco do heroi, com o quadril na ancora da sela
+    const hf = P.moving ? Math.floor(P.mAnim || 0) % 8 : 8, an = HORSE_AN[row][hf];
+    ctx.imageSmoothingEnabled = false; ctx.drawImage(horseImg, hf * 128, row * 112, 128, 112, P.x - 64 * sc, P.y - 92 * sc, 128 * sc, 112 * sc); ctx.imageSmoothingEnabled = true;
+    sh = 44; hx = P.x + (an[0] - 64) * sc; hy = P.y + (an[1] - 92) * sc + 20 * sc;
+  }
   const HS = SHEETS[hid];
   if (HS) {   // contorno escuro (combina com os monstros renderizados) e luz de borda quente
     if (!HS.k) { HS.k = tintCanvas(HS.img, 'w'); const g = HS.k.getContext('2d'); g.globalCompositeOperation = 'source-in'; g.fillStyle = '#080503'; g.fillRect(0, 0, HS.k.width, HS.k.height);
       const rc = document.createElement('canvas'); rc.width = HS.img.width; rc.height = HS.img.height; const rg = rc.getContext('2d'); rg.drawImage(HS.img, 0, 0);
       rg.globalCompositeOperation = 'destination-out'; rg.drawImage(HS.img, 1, 1); rg.globalCompositeOperation = 'source-in'; rg.fillStyle = '#ffd596'; rg.fillRect(0, 0, rc.width, rc.height); HS.r = rc; }
     const o = Math.max(1, sc * 0.9), prevA = ctx.globalAlpha; ctx.globalAlpha = prevA * 0.9;
-    for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]]) { ctx.imageSmoothingEnabled = false; ctx.drawImage(HS.k, frame * 64, row * 64, 64, sh, P.x - 32 * sc + dx, hy - 60 * sc + dy, 64 * sc, sh * sc); }
+    for (const [dx, dy] of [[-o, 0], [o, 0], [0, -o], [0, o]]) { ctx.imageSmoothingEnabled = false; ctx.drawImage(HS.k, frame * 64, row * 64, 64, sh, hx - 32 * sc + dx, hy - 60 * sc + dy, 64 * sc, sh * sc); }
     ctx.globalAlpha = prevA; ctx.imageSmoothingEnabled = true;
   }
-  const okH = drawLPC(hid, P.x, hy, sc, row, frame, '', sh);
-  if (okH && HS && HS.r) { const prevA = ctx.globalAlpha; ctx.globalAlpha = prevA * 0.55; ctx.imageSmoothingEnabled = false; ctx.drawImage(HS.r, frame * 64, row * 64, 64, sh, P.x - 32 * sc, hy - 60 * sc, 64 * sc, sh * sc); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = prevA; }
+  const okH = drawLPC(hid, hx, hy, sc, row, frame, '', sh);
+  if (okH && HS && HS.r) { const prevA = ctx.globalAlpha; ctx.globalAlpha = prevA * 0.55; ctx.imageSmoothingEnabled = false; ctx.drawImage(HS.r, frame * 64, row * 64, 64, sh, hx - 32 * sc, hy - 60 * sc, 64 * sc, sh * sc); ctx.imageSmoothingEnabled = true; ctx.globalAlpha = prevA; }
   ctx.globalAlpha = 1;
   if (!okH) return null;
-  if (P.hurt > 0) { ctx.globalAlpha = 0.55; drawLPC(hid, P.x, hy, sc, row, frame, 'w', sh); ctx.globalAlpha = 1; }
+  if (P.hurt > 0) { ctx.globalAlpha = 0.55; drawLPC(hid, hx, hy, sc, row, frame, 'w', sh); ctx.globalAlpha = 1; }
   const ox = row === 3 ? 12 : row === 1 ? -12 : row === 2 ? 11 : -9;
-  return [P.x + ox * sc, hy - 47 * sc];
+  return [hx + ox * sc, hy - 47 * sc];
 }
 function drawCorpse(c) {
   const T = c.type;
@@ -5014,6 +5019,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v52', 'Dec 3, 2026', 'New War Horse sprite', ['The horse was redrawn from scratch as a 3D-rendered, outlined sprite in all four directions, with a proper gallop cycle: hooves now touch the ground and the rider sits in the saddle with legs on the horse instead of overlapping it.']],
   ['v51', 'Dec 3, 2026', 'War Horse', ['NEW TALENT: War Horse (Fortune tree, after Light Steps, 250/500/900 souls). Press Q or the HORSE button to ride for 4/5/6 seconds at +50% speed. Cooldown 45/38/30 s.', 'Any hero can use it. The horse does not trample: monsters still hurt you on contact, so it is for escaping, not for charging.', 'Hand-drawn animated horse in all four directions with a gallop cycle.']],
   ['v50', 'Dec 3, 2026', 'Limit Break XP and Soul Relics', ['LIMIT BREAK: once every power is maxed, each level costs 4x the XP (+300%), so fast farming no longer snowballs levels.', 'SOUL RELICS (green) are now rare and carry ONLY +% souls (12-25%), no other stat. Soul bonuses were removed from every other item, including uniques.', 'The +% souls bonus now counts at the moment you earn the souls (time, kills, levels, bosses, events) while the item is equipped. Swapping to a full soul set only at the boss no longer works; the victory bonus uses the average bonus of the whole run.', 'Inventory stats show your current Souls bonus.']],
   ['v49', 'Dec 3, 2026', 'Next boss, Limit Break, inventory', ['NEXT BOSS: a small line at the top of the screen shows the next boss wave and its name (hidden during boss fights, the arena and Endless).', 'LIMIT BREAK explained: when every power is maxed, each level gives +2% damage, +4 max life, a little speed and cooldown, and a potion every 5 levels. A tip explains it the first time, and the count shows in the inventory stats.', 'Item tooltips no longer scroll: the comparison panel is more compact.', 'New button: DISCARD ALL RARE in the inventory.', 'Pre-run buffs now always start switched off; your last selection is no longer remembered.']],
