@@ -2890,7 +2890,7 @@ function arenaUpdate(dt) {
     A.intro -= dt;
     if (A.intro <= 0) {
       const e = spawnEnemy(A.def.type, A.x, A.y - A.ry * 0.45);
-      e.hp *= (BOSS_DEF[A.def.type] && BOSS_DEF[A.def.type].hpMul) || 5; e.maxHp = e.hp; e.phase = 0; e.inv = 0; bossRef = e; e.t1 = 1.5; e.t2 = 2.5; e.t3 = 5; e.t4 = 4;
+      e.hp *= (BOSS_DEF[A.def.type] && BOSS_DEF[A.def.type].hpMul) || 5; e.maxHp = e.hp; e.phase = 0; e.inv = 0; bossRef = e; e.t1 = 1.5; e.t2 = 2.5; e.t3 = 5; e.t4 = 4; if (BOSS_DEF[A.def.type] && A.def.type !== 'andariel') e.mods = bossMods(A.def.type);
       showBanner(ET[A.def.type].name.toUpperCase(), A.def.col || '#7aff6a'); SFX.play('roar_wyvern'); shake = 0.35;
     }
   }
@@ -2957,6 +2957,42 @@ const BOSS_DO = {
   },
   charge(e, o, dx, dy) { e.tele = { a: Math.atan2(dy, dx), t: o.warn, w: o.warn, spd: o.spd }; },
 };
+// ---- escudo + totens (duracao por mecanica) e fases sorteadas por luta ----
+function bossShield(e, ph) {
+  const n = ph === 1 ? 2 : 3, A = ARENA, a0 = rand(0, TAU);
+  for (let i = 0; i < n; i++) {
+    const a = a0 + i / n * TAU, t = spawnEnemy('ovo', A.x + Math.cos(a) * A.rx * 0.6, A.y + Math.sin(a) * A.ry * 0.6);
+    t.totem = true; t.hp = t.maxHp = Math.max(60, Math.round(e.maxHp * 0.03)); t.r = 26; t.boss = false; t.hatch = 999; t.xp = 0; t.tb = e;
+    spark(t.x, t.y - 20, 'rgb(' + (BCOL[e.type] || '255,255,255') + ')', 18, 150, .6, 3, -40);
+  }
+  e.shield = n; e.stun = 0;
+  showBanner('DESTROY THE TOTEMS', '#9ad0ff');
+}
+function bossShieldTick(e) {
+  if (!(e.shield > 0)) return;
+  let alive = 0; for (const t of enemies) if (t.totem && !t.dead) alive++;
+  e.shield = alive;
+  if (!alive) {
+    e.stun = 3.2; e.tm = null; e.tele = null; breath = null; shake = 0.45; SFX.play('skull');
+    showBanner('SHIELD SHATTERED!', '#ffe27a');
+    fx.push({ t: 'ring', x: e.x, y: e.y, r: 300, col: '#ffe27a', life: .6, max: .6 }); spark(e.x, e.y - 60, '#ffe27a', 36, 320, .8, 4, -20);
+  }
+}
+function bossMods(type) {   // cada luta sorteia uma variacao: troca 1 ataque por outro do repertorio do proprio boss
+  const D = BOSS_DEF[type], out = [];
+  for (let ph = 0; ph < D.phases.length; ph++) {
+    let list = D.phases[ph].map(a => a.slice());
+    const have = new Set(list.map(a => a[0])), pool = [];
+    for (let q = 0; q <= Math.min(ph + 1, D.phases.length - 1); q++) for (const a of D.phases[q]) if (!have.has(a[0]) && !pool.some(x => x[0] === a[0])) pool.push(a);
+    if (pool.length) {
+      const add = pool[(Math.random() * pool.length) | 0].slice(); add[1] = +(add[1] * 1.4).toFixed(1);
+      if (list.length >= 4) { const idx = list.map((a, i) => i).filter(i => list[i][0] !== 'summon' && list[i][0] !== 'blink'); if (idx.length) list.splice(idx[(Math.random() * idx.length) | 0], 1); }
+      list.push(add);
+    }
+    out.push(list);
+  }
+  return out;
+}
 function arenaBossAI(e, dt, dx, dy, d) {
   const D = BOSS_DEF[e.type], A = ARENA, hp = e.hp / e.maxHp, ph = hp > 0.66 ? 0 : hp > 0.33 ? 1 : 2;
   if (ph > e.phase) {
@@ -2965,14 +3001,17 @@ function arenaBossAI(e, dt, dx, dy, d) {
     fx.push({ t: 'ring', x: e.x, y: e.y, r: 260, col: '#' + 'ffffff', life: .5, max: .5 }); fx.push({ t: 'ring', x: e.x, y: e.y, r: 420, col: 'rgb(' + (BCOL[e.type] || '255,255,255') + ')', life: .8, max: .8 }); spark(e.x, e.y - 60, 'rgb(' + (BCOL[e.type] || '255,255,255') + ')', 40, 320, .9, 4, -20); e.ba = { k: 'spc', t: 0, d: 1.2, hold: 0 };
     const kx = P.x - e.x, ky = P.y - e.y, kl = Math.hypot(kx, ky) || 1; P.x += kx / kl * 120; P.y += ky / kl * 120; arenaBound(P, P.r);
     if (ph === 2 && D.shrink) A.shrink = D.shrink;
+    bossShield(e, ph);
   }
+  bossShieldTick(e);
   if (e.inv > 0) { e.inv -= dt; return [0, 0]; }
+  if (e.stun > 0) { e.stun -= dt; return [0, 0]; }
   if (e.tele) {
     e.tele.t -= dt;
     if (e.tele.t <= 0) { e.dash = 0.65; e.dvx = Math.cos(e.tele.a) * e.tele.spd; e.dvy = Math.sin(e.tele.a) * e.tele.spd; e.tele = null; SFX.play('roar_wyvern'); }
     return [0, 0];
   }
-  const list = D.phases[ph]; if (!e.tm) e.tm = list.map((s, i) => 1.4 + i * 0.9);
+  const list = (e.mods || D.phases)[ph]; if (!e.tm) e.tm = list.map((s, i) => 1.4 + i * 0.9);
   for (let i = 0; i < list.length; i++) {
     e.tm[i] -= dt;
     if (e.tm[i] <= 0) { e.tm[i] = list[i][1]; bossCast(e, list[i][0]); BOSS_DO[list[i][0]](e, list[i][2], dx, dy); if (e.tele) return [0, 0]; }
@@ -2991,8 +3030,11 @@ function andarielAI(e, dt, dx, dy, d) {
     fx.push({ t: 'ring', x: e.x, y: e.y, r: 260, col: '#6aff4a', life: .5, max: .5 });
     const kx = P.x - e.x, ky = P.y - e.y, kl = Math.hypot(kx, ky) || 1; P.x += kx / kl * 120; P.y += ky / kl * 120; arenaBound(P, P.r);
     if (ph === 2) A.shrink = true;
+    bossShield(e, ph);
   }
+  bossShieldTick(e);
   if (e.inv > 0) { e.inv -= dt; return [0, 0]; }
+  if (e.stun > 0) { e.stun -= dt; return [0, 0]; }
   e.t4 -= dt;
   // 1) leque de cuspe venenoso
   if (e.t1 <= 0) {
@@ -3060,6 +3102,7 @@ function addNum(x, y, t, col, size, big, own) {
 function hurt(e, base, kx, ky, dot) {
   if (e.dead) return;
   if (e.inv > 0) { if (!dot && Math.random() < 0.15) addNum(e.x, e.y - 120, 'IMMUNE', '#7aff6a', 12); return; }
+  if (e.boss && e.shield > 0) { if (!dot && Math.random() < 0.25) addNum(e.x + rand(-20, 20), e.y - 130, 'SHIELDED', '#9ad0ff', 12); return; }
   const ny = e.y - spriteH(e.type) * (e.r / ET[e.type].r) * 1.05;
   if (!dot && Math.random() < P.miss) { addNum(e.x + rand(-6, 6), ny, 'MISS', '#9a9a9a', 11); return; }
   const crit = Math.random() < Math.min(0.75, P.crit);
@@ -3068,7 +3111,7 @@ function hurt(e, base, kx, ky, dot) {
   d = Math.max(1, Math.round(d / (e.boss ? TUNE.bossHp : e.champ ? TUNE.blueHp : TUNE.mobHp)));
   if (e.armor > 0) { e.armor -= d; d = Math.max(1, Math.round(d * 0.2)); if (e.armor <= 0) { e.armor = 0; showBanner('THE GOLEM\'S ARMOR SHATTERS!', '#e0b050'); spark(e.x, e.y, '#bbb', 40, 300, .8, 4, 300); shake = .3; } }
   if (e.boss && e.maxHp) {   // teto de dano por segundo: build forte nao derruba o boss em segundos (min ~50s)
-    const cap = e.maxHp * 0.02;
+    const cap = e.maxHp * (e.stun > 0 ? 0.06 : 0.025);
     e.bb = Math.min(cap * 2, (e.bb === undefined ? cap * 2 : e.bb) + Math.max(0, time - (e.bbT || time)) * cap); e.bbT = time;
     if (d <= e.bb) e.bb -= d; else { d = Math.max(1, Math.round(e.bb)); e.bb = 0; }
   }
@@ -3086,6 +3129,7 @@ function hurt(e, base, kx, ky, dot) {
 }
 function kill(e) {
   e.dead = true; kills++;
+  if (e.boss) for (const t of enemies) if (t.totem) t.dead = true;
   if (e.gob) goblinKill(e);
   if (e.stamp && gems.length < 550) gems.push(mkGem(e.x, e.y, 8));
   if (OPT.stop) { if (e.boss) hitStop = Math.max(hitStop, ET[e.type].final ? 0.16 : 0.1); else if (e.champ && e.leader) hitStop = Math.max(hitStop, 0.07); else if (e.champ) hitStop = Math.max(hitStop, 0.03); }
@@ -4260,6 +4304,7 @@ function update(dt) {
     dx /= d; dy /= d;
     const ox0 = e.x, oy0 = e.y;
     if (e.type === 'ovo') {
+      if (e.totem) { if (!e.tb || e.tb.dead) e.dead = true; continue; }
       e.hatch -= dt;
       if (e.hatch <= 0) { e.dead = true; spark(e.x, e.y, '#cfc7a8', 12, 100, .5, 3, 200); for (let i = 0; i < 4 && enemies.length < MAXE; i++) spawnEnemy('aranha', e.x + rand(-12, 12), e.y + rand(-12, 12)); }
       continue;
@@ -4797,7 +4842,24 @@ function bfxBreath() {
   for (let i = 0; i < 14; i++) { const d = 50 + (i % 7) * 38, off = (i % 2 ? 1 : -1) * (0.05 + (i % 5) * 0.07) * (d / 200) * 3, w = 50 + (i % 7) * 12; pvxLoop('burning-aura', e.x + Math.cos(b.a + off) * d, e.y + Math.sin(b.a + off) * d, w, i * 3, { a: 0.9, add: true }); }
 }
 const BOSSFX = { andariel: '120,255,70', duriel: '170,225,255', baal: '90,255,225', diablo: '255,110,40', primeevil: '190,120,255' };
+function drawTotem(e) {
+  const c = BCOL[e.tb && e.tb.type] || '150,220,255', pp = 0.5 + 0.5 * Math.sin(time * 5 + e.x), r = e.r;
+  ctx.save();
+  if (e.tb && !e.tb.dead) { ctx.globalAlpha = 0.5 + pp * 0.3; ctx.strokeStyle = 'rgba(' + c + ',.9)'; ctx.lineWidth = 2.5; ctx.setLineDash([10, 8]); ctx.lineDashOffset = -time * 40; ctx.beginPath(); ctx.moveTo(e.x, e.y - 30); ctx.lineTo(e.tb.x, e.tb.y - 50); ctx.stroke(); ctx.setLineDash([]); ctx.globalAlpha = 1; }
+  ctx.fillStyle = 'rgba(0,0,0,.4)'; ctx.beginPath(); ctx.ellipse(e.x, e.y + 4, r * 1.1, r * 0.45, 0, 0, TAU); ctx.fill();
+  ctx.shadowColor = 'rgb(' + c + ')'; ctx.shadowBlur = 18 + pp * 10;
+  const g = ctx.createLinearGradient(e.x, e.y - r * 3, e.x, e.y);
+  g.addColorStop(0, 'rgba(255,255,255,.95)'); g.addColorStop(0.5, 'rgba(' + c + ',.95)'); g.addColorStop(1, 'rgba(40,40,60,.95)');
+  ctx.fillStyle = g; ctx.strokeStyle = '#000'; ctx.lineWidth = 2.5;
+  ctx.beginPath(); ctx.moveTo(e.x, e.y - r * 3); ctx.lineTo(e.x + r * 0.75, e.y - r * 1.4); ctx.lineTo(e.x + r * 0.5, e.y); ctx.lineTo(e.x - r * 0.5, e.y); ctx.lineTo(e.x - r * 0.75, e.y - r * 1.4); ctx.closePath(); ctx.fill(); ctx.stroke();
+  ctx.shadowBlur = 0;
+  const f = Math.max(0, e.hp / e.maxHp), bw = 46;
+  ctx.fillStyle = 'rgba(0,0,0,.7)'; ctx.fillRect(e.x - bw / 2, e.y - r * 3 - 14, bw, 6); ctx.fillStyle = 'rgb(' + c + ')'; ctx.fillRect(e.x - bw / 2 + 1, e.y - r * 3 - 13, (bw - 2) * f, 4);
+  ctx.restore();
+  lights.push({ x: e.x, y: e.y - r, r: 120, i: 0.5 });
+}
 function drawEnemy(e) {
+  if (e.totem) { drawTotem(e); return; }
   const T = e.type, h = SPR_SIZE[T] * (e.r / ET[T].r) * (e.champ ? 1.08 : 1);
   if (BSON(T)) { drawBossSprite(e); return; }
   const BM = BD_ON && BD_MAP[T] && BDS[BD_MAP[T][0]];
@@ -5452,6 +5514,14 @@ function draw() {
     }
   }
   FXMUL = 1; ctx.globalAlpha = 1;
+  if (bossF) {   // contorno nitido dos ataques do boss por cima dos efeitos do jogador (hierarquia de leitura: perigo > skills)
+    const ol = (col, fn) => { ctx.save(); ctx.lineCap = 'round'; ctx.setLineDash([]); ctx.globalAlpha = 1; ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(0,0,0,.65)'; ctx.beginPath(); fn(); ctx.stroke(); ctx.lineWidth = 2.6; ctx.strokeStyle = col; ctx.beginPath(); fn(); ctx.stroke(); ctx.restore(); };
+    for (const pl of pools) { if (!vis(pl.x, pl.y, pl.r + 20)) continue; ol('rgba(' + (pl.col || '120,255,70') + ',' + (pl.warn > 0 ? 1 : 0.85) + ')', () => ctx.ellipse(pl.x, pl.y, pl.r, pl.r * 0.7, 0, 0, TAU)); }
+    for (const rg of rings) { const a0 = rg.gap + rg.gapW, a1 = rg.gap - rg.gapW + TAU, rr = Math.max(2, rg.r - 24); ol('rgba(' + rg.col + ',1)', () => ctx.ellipse(rg.x, rg.y, rr, rr * ASP, 0, a0, a1)); }
+    for (const bm of beams) { const ex = bm.x + Math.cos(bm.a) * 1100, ey = bm.y + Math.sin(bm.a) * 1100, nx = -Math.sin(bm.a) * bm.w * 0.75, ny = Math.cos(bm.a) * bm.w * 0.75; ol('rgba(' + bm.col + ',1)', () => { ctx.moveTo(bm.x + nx, bm.y + ny); ctx.lineTo(ex + nx, ey + ny); ctx.moveTo(bm.x - nx, bm.y - ny); ctx.lineTo(ex - nx, ey - ny); }); }
+    if (bossF.shield > 0 || bossF.stun > 0) { const sh = bossF.shield > 0, c = sh ? '140,210,255' : '255,226,122', pp = 0.5 + 0.5 * Math.sin(time * 6), bh = (SPR_SIZE[bossF.type] || 80) * (bossF.r / ET[bossF.type].r); ctx.save(); ctx.globalCompositeOperation = 'lighter'; const gg = ctx.createRadialGradient(bossF.x, bossF.y - bh * 0.45, bh * 0.1, bossF.x, bossF.y - bh * 0.45, bh * 0.62); gg.addColorStop(0, 'rgba(' + c + ',0)'); gg.addColorStop(0.8, 'rgba(' + c + ',' + (0.12 + pp * 0.1) + ')'); gg.addColorStop(1, 'rgba(' + c + ',.5)'); ctx.fillStyle = gg; ctx.beginPath(); ctx.ellipse(bossF.x, bossF.y - bh * 0.45, bh * 0.5, bh * 0.62, 0, 0, TAU); ctx.fill(); ctx.restore(); if (!sh) { ctx.save(); ctx.font = 'bold 15px sans-serif'; ctx.textAlign = 'center'; ctx.lineWidth = 3; ctx.strokeStyle = '#000'; ctx.fillStyle = '#ffe27a'; ctx.strokeText('STUNNED', bossF.x, bossF.y - bh - 26); ctx.fillText('STUNNED', bossF.x, bossF.y - bh - 26); ctx.restore(); } }
+    for (const m of emeteors) { if (!vis(m.x, m.y, m.r + 20)) continue; ol(m.k === 'stomp' ? 'rgba(255,230,120,1)' : 'rgba(255,120,50,1)', () => ctx.ellipse(m.x, m.y, m.r, m.r * ASP, 0, 0, TAU)); }
+  }
   if (bossF && vis(bossF.x, bossF.y, bossF.r * 3)) {   // boss sempre visivel: redesenha por cima dos efeitos, com brilho e marcador
     ctx.save(); ctx.shadowColor = '#ff3a2a'; ctx.shadowBlur = 14; drawEnemy(bossF); ctx.restore(); ctx.shadowBlur = 0;
     const bh = (SPR_SIZE[bossF.type] || 80) * (bossF.r / ET[bossF.type].r), py = bossF.y - bh - 16 + Math.sin(time * 5) * 3, pp = 0.5 + 0.5 * Math.sin(time * 4);
@@ -6549,6 +6619,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v110', 'Dec 5, 2026', 'Boss fights rework', ['New boss mechanic: when a boss reaches 66% and 33% health it raises a shield and crystal totems appear in the arena. Destroy every totem to shatter the shield - the boss is then stunned for a few seconds and takes more damage.','Each boss fight now rolls a variation: one attack is swapped for another from that boss\'s own moveset, so no two fights play out the same.','Boss attacks (ground zones, rings, beams, impact markers) now have a sharp bright outline drawn on top of your skill effects, so danger stays readable even with a screen full of spells.']],
   ['v109', 'Dec 5, 2026', 'Longer boss fights', ['Bosses have more health, and now take at most about 2% of their health per second, so a maxed-out build can no longer delete them in a few seconds.', 'Cleaner screen in boss arenas: your skill effects are fainter, particles are limited, and cooldown reduction is capped lower while a boss is alive, so skills no longer all fire at once.']],
   ['v108', 'Dec 5, 2026', 'Admin button', ['Accounts with admin rights now get an ADMIN PANEL button at the top of Options, so the tuning panel can be opened on a phone (no T key needed).']],
   ['v107', 'Dec 5, 2026', 'Boss skill effects', ['Boss attacks now use drawn pixel effects instead of flat circles: poison clouds, blizzards and black holes on the ground, flames running along shockwaves and beams, falling fire meteors with explosions, earth spikes and arcane bursts on stomps, and a flame breath.', 'A rune glows under the boss while it casts, and charges leave a trail of afterimages.']],
@@ -6956,6 +7027,7 @@ function drawMinimap() {
   let boss = null;
   for (const e of enemies) {
     if (e.dead) continue;
+    if (e.totem) { g.fillStyle = '#9ad0ff'; g.beginPath(); g.moveTo(X(e.x), Y(e.y) - 5); g.lineTo(X(e.x) + 3.5, Y(e.y)); g.lineTo(X(e.x), Y(e.y) + 5); g.lineTo(X(e.x) - 3.5, Y(e.y)); g.closePath(); g.fill(); continue; }
     const strong = e.boss || e.champ || e.type === 'gargantua';
     if (!strong) continue;
     const x = X(e.x), y = Y(e.y);
