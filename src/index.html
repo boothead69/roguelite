@@ -2641,12 +2641,13 @@ function initOptions() {
   };
   const panels = [...document.querySelectorAll('.volpanel')].map(vp => { const o = mk(); vp.insertAdjacentElement('afterend', o); return o; });
   panels.forEach(pn => { const tb = pn.querySelector('[data-tune]'); if (tb) tb.onclick = () => window.toggleTune(); });
-  const sync = () => panels.forEach(pn => {
+  document.querySelectorAll('.volpanel').forEach(vp => { const bt = document.createElement('button'); bt.className = 'ghost devBtn'; bt.textContent = '⚙ ADMIN PANEL'; bt.style.cssText = 'display:none;margin:0 auto 12px;padding:12px 18px;font-size:14px;letter-spacing:3px;border:1px solid #c9a060;color:#ffd596;width:min(340px,92vw)'; bt.onclick = () => window.toggleTune(); vp.insertAdjacentElement('beforebegin', bt); });
+  const sync = () => { document.querySelectorAll('.devBtn').forEach(b => { b.style.display = isDev() ? 'block' : 'none'; }); panels.forEach(pn => {
     const tl = pn.querySelector('[data-tune]'); if (tl) tl.closest('label').style.display = isDev() ? '' : 'none';
     pn.querySelector('[data-k=shake]').value = Math.round(OPT.shake * 100); pn.querySelector('[data-o=shake]').textContent = Math.round(OPT.shake * 100) + '%';
     pn.querySelector('[data-k=nums]').value = OPT.nums; pn.querySelector('[data-k=fx]').value = String(OPT.fx); pn.querySelector('[data-k=res]').value = String(OPT.res); pn.querySelector('[data-k=auto]').value = String(OPT.auto || 0); pn.querySelector('[data-k=zoom]').value = OPT.zoom || 'normal'; pn.querySelector('[data-k=arrows]').value = String(OPT.arrows == null ? 1 : OPT.arrows); pn.querySelector('[data-k=tips]').value = String(OPT.tips === 0 ? 0 : 1);
     pn.querySelector('[data-k=stop]').checked = !!OPT.stop; pn.querySelector('[data-o=stop]').textContent = OPT.stop ? 'On' : 'Off';
-  });
+  }); };
   panels.forEach(pn => pn.querySelectorAll('[data-k]').forEach(el => el.addEventListener('input', () => {
     const k = el.dataset.k;
     OPT[k] = k === 'shake' ? +el.value / 100 : k === 'nums' || k === 'res' || k === 'zoom' ? el.value : k === 'fx' || k === 'auto' || k === 'tips' || k === 'arrows' ? +el.value : el.checked ? 1 : 0;
@@ -6543,6 +6544,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v108', 'Dec 5, 2026', 'Admin button', ['Accounts with admin rights now get an ADMIN PANEL button at the top of Options, so the tuning panel can be opened on a phone (no T key needed).']],
   ['v107', 'Dec 5, 2026', 'Boss skill effects', ['Boss attacks now use drawn pixel effects instead of flat circles: poison clouds, blizzards and black holes on the ground, flames running along shockwaves and beams, falling fire meteors with explosions, earth spikes and arcane bursts on stomps, and a flame breath.', 'A rune glows under the boss while it casts, and charges leave a trail of afterimages.']],
   ['v106', 'Dec 5, 2026', 'New boss art', ['All five realm bosses have new hand-pixeled sprites with full animation: idle, walk, a different attack and cast pose for every move, and a glowing aura that grows with each phase.', 'Every skill now shows a wind-up glow on the boss before it lands; orbs leave trails, beams have a bright source flare and sparks, shockwaves are layered.', 'Bosses collapse with a real death animation.']],
   ['v105', 'Dec 5, 2026', 'Boss rooms', ['Each boss room now has its own look: a mossy swamp den with a plank wall, a frozen crypt with snowdrifts, a teal ruin with a gold-trimmed stone wall, a cinder sanctum ringed by living lava, and the Void Throne with a glowing pentagram. Stone floors, brick walls and shadows replace the plain dark circle.']],
@@ -6830,7 +6832,7 @@ $('btnInstall').onclick = async () => { if (!installEv) return; installEv.prompt
 if ('serviceWorker' in navigator && /^https?:$/.test(location.protocol) && !/^(localhost|127\.)/.test(location.hostname)) addEventListener('load', () => { try { navigator.serviceWorker.register('sw.js', { scope: './' }).catch(() => { }); } catch (e) { } });
 $('creditsBtn').onclick = () => { subFrom = 'optMenu'; $('optMenu').classList.add('hidden'); $('credits').classList.remove('hidden'); };
 $('creditsBack').onclick = () => { $('credits').classList.add('hidden'); $(subFrom).classList.remove('hidden'); };
-$('optBtn').onclick = () => { $('menu').classList.add('hidden'); $('optMenu').classList.remove('hidden'); $('optMenu').scrollTop = 0; };
+$('optBtn').onclick = () => { if (window.syncOpt) window.syncOpt(); $('menu').classList.add('hidden'); $('optMenu').classList.remove('hidden'); $('optMenu').scrollTop = 0; };
 $('optBack').onclick = $('optBack2').onclick = () => { $('optMenu').classList.add('hidden'); $('menu').classList.remove('hidden'); };
 $('treeBtn2').onclick = () => openTree('over');
 $('treeBack').onclick = $('treeBack2').onclick = closeTree;
