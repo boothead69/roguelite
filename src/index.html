@@ -2890,7 +2890,7 @@ function arenaUpdate(dt) {
     A.intro -= dt;
     if (A.intro <= 0) {
       const e = spawnEnemy(A.def.type, A.x, A.y - A.ry * 0.45);
-      e.hp *= (BOSS_DEF[A.def.type] && BOSS_DEF[A.def.type].hpMul) || 4; e.maxHp = e.hp; e.phase = 0; e.inv = 0; bossRef = e; e.t1 = 1.5; e.t2 = 2.5; e.t3 = 5; e.t4 = 4;
+      e.hp *= (BOSS_DEF[A.def.type] && BOSS_DEF[A.def.type].hpMul) || 5; e.maxHp = e.hp; e.phase = 0; e.inv = 0; bossRef = e; e.t1 = 1.5; e.t2 = 2.5; e.t3 = 5; e.t4 = 4;
       showBanner(ET[A.def.type].name.toUpperCase(), A.def.col || '#7aff6a'); SFX.play('roar_wyvern'); shake = 0.35;
     }
   }
@@ -2932,7 +2932,7 @@ const BOSS_DEF = {
     [['breath', 6.5, {}], ['rain', 4, { n: 6, r: 60, dmg: 24 }], ['ring', 8, { gapW: .5, dmg: 26, sp: 240, col: '255,100,40' }]],
     [['beam', 10, { n: 1, spd: .6, t: 6, dps: 55, w: 48, col: '255,70,30' }], ['summon', 10, { type: 'demonio', n: 4, col: '#ff7a2a' }], ['rain', 3.4, { n: 8, r: 60, dmg: 24 }], ['breath', 7, {}]],
     [['beam', 8, { n: 2, spd: .7, t: 6, dps: 55, w: 48, col: '255,70,30' }], ['ring', 5.5, { gapW: .42, dmg: 28, sp: 260, col: '255,100,40' }], ['rain', 2.8, { n: 10, r: 60, dmg: 26 }], ['breath', 6, {}]]] },
-  primeevil: { msg: ['', 'THE HOLLOW SOVEREIGN RISES', 'THE VOID CLOSES IN'], rgb: '180,110,255', move: 'kite', shrink: 0.58, hpMul: 5, phases: [
+  primeevil: { msg: ['', 'THE HOLLOW SOVEREIGN RISES', 'THE VOID CLOSES IN'], rgb: '180,110,255', move: 'kite', shrink: 0.58, hpMul: 6, phases: [
     [['pool', 3.4, { n: 1, col: '170,100,255', slow: .45, dps: 18 }], ['tent', 3, { n: 3, r: 70, dmg: 26, t: 1.2 }], ['fan', 2.6, { n: 7, spread: .18, spd: 245, dmg: 17, col: '#d2a8ff' }]],
     [['beam', 9, { n: 2, spd: .55, t: 6, dps: 50, w: 46, col: '170,100,255' }], ['ring', 7, { gapW: .5, dmg: 26, sp: 250, col: '170,100,255' }], ['summon', 11, { type: 'espectro', n: 4, col: '#d2a8ff' }], ['tent', 2.6, { n: 5, r: 70, dmg: 26, t: 1.2 }]],
     [['beam', 7, { n: 3, spd: .5, t: 6, dps: 50, w: 46, col: '170,100,255' }], ['ring', 5, { gapW: .4, dmg: 28, sp: 270, col: '170,100,255' }], ['scatter', 2, { n: 1, life: 6, col: '170,100,255', slow: .45, dps: 18 }], ['fan', 2, { n: 11, spread: .13, spd: 255, dmg: 17, col: '#d2a8ff' }]]] },
@@ -3067,6 +3067,11 @@ function hurt(e, base, kx, ky, dot) {
   let d = Math.max(1, Math.round(base * P.dmgMul * cond * TUNE.dmg * (crit ? P.critDmg : 1)));
   d = Math.max(1, Math.round(d / (e.boss ? TUNE.bossHp : e.champ ? TUNE.blueHp : TUNE.mobHp)));
   if (e.armor > 0) { e.armor -= d; d = Math.max(1, Math.round(d * 0.2)); if (e.armor <= 0) { e.armor = 0; showBanner('THE GOLEM\'S ARMOR SHATTERS!', '#e0b050'); spark(e.x, e.y, '#bbb', 40, 300, .8, 4, 300); shake = .3; } }
+  if (e.boss && e.maxHp) {   // teto de dano por segundo: build forte nao derruba o boss em segundos (min ~50s)
+    const cap = e.maxHp * 0.02;
+    e.bb = Math.min(cap * 2, (e.bb === undefined ? cap * 2 : e.bb) + Math.max(0, time - (e.bbT || time)) * cap); e.bbT = time;
+    if (d <= e.bb) e.bb -= d; else { d = Math.max(1, Math.round(e.bb)); e.bb = 0; }
+  }
   recDmg(SRC || 'other', Math.min(d, Math.max(0, e.hp)), !!dot, e.boss);
   e.hp -= d; e.flash = crit ? 0.11 : 0.07;
   if (P.leech && !dot && time >= (P.leechT || 0)) { P.leechT = time + 0.15; P.hp = Math.min(P.maxHp, P.hp + Math.min(LEECH_CAP[MAPI] || 1, d * P.leech / 100 * (LEECH_EFF[MAPI] || 1))); }
@@ -5282,7 +5287,7 @@ function draw() {
 
   // projéteis
   const bossF = enemies.find(e => e.boss && !e.dead && !e.dying);
-  if (bossF) { FXMUL = 0.34; ctx.globalAlpha = 1; }
+  if (bossF) { FXMUL = 0.2; ctx.globalAlpha = 1; if (parts.length > 110) parts.splice(0, parts.length - 110); if (fx.length > 40) fx.splice(0, fx.length - 40); }
   for (const s of shots) {
     if (!vis(s.x, s.y, 30)) continue;
     drawTrail(s);
@@ -5880,7 +5885,7 @@ function dropItem(x, y, rar, type, unique) {
   if (it.rar === 'unique') showBanner(it.name.toUpperCase(), RAR.unique.c);
   SFX.play(it.rar === 'unique' ? 'dropUnique' : it.rar === 'rare' || it.rar === 'relic' ? 'dropRare' : 'drop');
 }
-const PA = () => Math.max(0.3, P.area), cdEff = () => Math.max(0.4, P.cdMul);   // pisos: area>=0.3 (area negativa travava o jogo), recarga no minimo 40%
+const PA = () => Math.max(0.3, P.area), cdEff = () => Math.max(ARENA && bossRef && !bossRef.dead ? 0.7 : 0.4, P.cdMul);   // pisos: area>=0.3 (area negativa travava o jogo), recarga no minimo 40%
 function applyMods(m, sg) {
   for (const k in m) {
     const v = m[k] * sg, f = 1 + m[k] / 100;
@@ -6544,6 +6549,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v109', 'Dec 5, 2026', 'Longer boss fights', ['Bosses have more health, and now take at most about 2% of their health per second, so a maxed-out build can no longer delete them in a few seconds.', 'Cleaner screen in boss arenas: your skill effects are fainter, particles are limited, and cooldown reduction is capped lower while a boss is alive, so skills no longer all fire at once.']],
   ['v108', 'Dec 5, 2026', 'Admin button', ['Accounts with admin rights now get an ADMIN PANEL button at the top of Options, so the tuning panel can be opened on a phone (no T key needed).']],
   ['v107', 'Dec 5, 2026', 'Boss skill effects', ['Boss attacks now use drawn pixel effects instead of flat circles: poison clouds, blizzards and black holes on the ground, flames running along shockwaves and beams, falling fire meteors with explosions, earth spikes and arcane bursts on stomps, and a flame breath.', 'A rune glows under the boss while it casts, and charges leave a trail of afterimages.']],
   ['v106', 'Dec 5, 2026', 'New boss art', ['All five realm bosses have new hand-pixeled sprites with full animation: idle, walk, a different attack and cast pose for every move, and a glowing aura that grows with each phase.', 'Every skill now shows a wind-up glow on the boss before it lands; orbs leave trails, beams have a bright source flare and sparks, shockwaves are layered.', 'Bosses collapse with a real death animation.']],
