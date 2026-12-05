@@ -4680,7 +4680,7 @@ function bossAura(e, T, H, front) {
 }
 
 // ---------- chefes: sprites pixel-art com animacao por estado (idle/walk/atk/spc/morte) ----------
-const BSI = new Image(); BSI.src = 'sprites/bs.png';
+const BSI = new Image(); BSI.src = 'sprites/bs.webp';
 const BSJ = {"andariel":{"cw":96,"ch":74,"ax":37,"ay":71,"ih":64,"st":{"idle":3,"walk":4,"atk":6,"hurt":2,"death":6},"alias":{"spc":"atk"},"row":{"idle":0,"walk":74,"atk":148,"hurt":222,"death":296}},"diablo":{"cw":131,"ch":121,"ax":42,"ay":120,"ih":97,"st":{"idle":3,"walk":6,"atk":4,"hurt":2,"death":6},"alias":{"spc":"atk"},"row":{"idle":370,"walk":491,"atk":612,"hurt":733,"death":854}},"primeevil":{"cw":171,"ch":130,"ax":82,"ay":129,"ih":85,"st":{"idle":3,"walk":5,"atk":4,"hurt":2,"death":5},"alias":{"spc":"atk"},"row":{"idle":975,"walk":1105,"atk":1235,"hurt":1365,"death":1495}},"duriel":{"cw":71,"ch":71,"ax":25,"ay":47,"ih":47,"st":{"idle":4,"atk":7,"spc":9,"hurt":3,"death":14},"alias":{"walk":"idle"},"row":{"idle":1625,"atk":1696,"spc":1767,"hurt":1838,"death":1909}},"baal":{"cw":91,"ch":71,"ax":51,"ay":70,"ih":63,"st":{"idle":8,"atk":13,"spc":12,"hurt":2,"death":20},"alias":{"walk":"idle"},"row":{"idle":1980,"atk":2051,"spc":2122,"hurt":2193,"death":2264}}};
 BSJ.baalclone = BSJ.baal;
 const BSC = { andariel: 3.2, diablo: 2.3, primeevil: 2.5, duriel: 4.4, baal: 3.4, baalclone: 2.1 };   // escala em tela (px de arte -> px de jogo)
