@@ -1990,9 +1990,11 @@ const BD_BY_MAP = [{}, {}, {}, {}, {}   // todas as fases usam os monstros rende
 ];
 let BD_MAP = BD_BY_MAP[0];
 const FLI = {};
-for (const k in FL) { const im = new Image(); im.onload = () => { FLI[k] = { img: im }; }; im.src = 'sprites/' + k + '.webp'; }
+const FLQ = {};   // carregamento sob demanda: so baixa a folha do monstro quando o mapa/ataque precisa dela
+function flLoad(k) { if (FLI[k] || FLQ[k] || !FL[k]) return; FLQ[k] = 1; const im = new Image(); im.onload = () => { FLI[k] = { img: im }; }; im.onerror = () => { delete FLQ[k]; }; im.src = 'sprites/' + k + '.webp'; }
+function flPreload(M) { for (const t in M) flLoad(M[t][0]); }
 function flSheet(k, mode) {
-  const S = FLI[k]; if (!S) return null;
+  const S = FLI[k]; if (!S) { flLoad(k); return null; }
   if (!mode) return S.img;
   if (S[mode]) return S[mode];
   const c = document.createElement('canvas'); c.width = S.img.width; c.height = S.img.height;
@@ -2089,7 +2091,7 @@ function setMap(i) {
   if (MAPC.props) propImg.src = 'sprites/' + MAPC.props;
   for (const t in ORIG_NAMES) ET[t].name = (MAPC.boss && MAPC.boss[t]) || ORIG_NAMES[t];
   for (const n in SHEETS) delete SHEETS[n].m;
-  FL_MAP = FL_BY_MAP[i] || FL_BY_MAP[0]; for (const k in FLI) delete FLI[k].m;
+  FL_MAP = FL_BY_MAP[i] || FL_BY_MAP[0]; flPreload(FL_MAP); for (const k in FLI) delete FLI[k].m;
   BD_MAP = BD_BY_MAP[i] || BD_BY_MAP[0]; for (const k in BDS) delete BDS[k].m;
   FAM = Object.assign({}, FAM0, FAM_BY_MAP[i] || {});
   for (const k in FLI) delete FLI[k].m;
