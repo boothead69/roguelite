@@ -1992,6 +1992,7 @@ let BD_MAP = BD_BY_MAP[0];
 const FLI = {};
 const FLQ = {};   // carregamento sob demanda: so baixa a folha do monstro quando o mapa/ataque precisa dela
 function flLoad(k) { if (FLI[k] || FLQ[k] || !FL[k]) return; FLQ[k] = 1; const im = new Image(); im.onload = () => { FLI[k] = { img: im }; }; im.onerror = () => { delete FLQ[k]; }; im.src = 'sprites/' + k + '.webp'; }
+function flHas(k) { if (FLI[k]) return true; flLoad(k); return false; }
 function flPreload(M) { for (const t in M) flLoad(M[t][0]); }
 function flSheet(k, mode) {
   const S = FLI[k]; if (!S) { flLoad(k); return null; }
@@ -4890,7 +4891,7 @@ function drawEnemy(e) {
     if (e.armor > 0) { ctx.strokeStyle = 'rgba(200,205,215,' + (0.35 + Math.sin(time * 4) * 0.15) + ')'; ctx.lineWidth = 3; ctx.beginPath(); ctx.ellipse(e.x, e.y - H * 0.45, H * 0.45, H * 0.55, 0, 0, TAU); ctx.stroke(); }
     return;
   }
-  if (FL_MAP[T] && FLI[FL_MAP[T][0]]) {
+  if (FL_MAP[T] && flHas(FL_MAP[T][0])) {
     const fm = FL_MAP[T], s = fm[1] * (e.r / ET[T].r) * (e.champ ? 1.08 : 1), H = FL[fm[0]].h * s * 0.85;
     const dir = e.dash > 0 ? fdir(e.dvx, e.dvy) : fdir(P.x - e.x, P.y - e.y);
     if (e.champ) {
@@ -5011,7 +5012,7 @@ function drawCorpse(c) {
   const T = c.type;
   ctx.globalAlpha = Math.min(1, c.t / 3) * 0.92;
   if (BSON(T)) { const m = BSJ[T], k = (BSC[T] || 3) * (c.r / ET[T].r), n = m.st.death, fi = Math.min(n - 1, Math.floor((c.age || 0) / 0.13)); ctx.imageSmoothingEnabled = false; ctx.save(); ctx.translate(c.x, c.y); ctx.scale(c.flip ? -1 : 1, 1); ctx.drawImage(BSI, fi * m.cw, m.row.death, m.cw, m.ch, -m.ax * k, -m.ay * k, m.cw * k, m.ch * k); ctx.restore(); ctx.imageSmoothingEnabled = true; }
-  else if (FL_MAP[T] && FLI[FL_MAP[T][0]]) { const fm = FL_MAP[T]; drawFL(T, c.x, c.y, fm[1] * (c.r / ET[T].r), c.dir || 6, 'die', c.age || 0, fm[2] === '0' ? '' : fm[2] || (MAPC.tint ? 'm' : ''), null); }
+  else if (FL_MAP[T] && flHas(FL_MAP[T][0])) { const fm = FL_MAP[T]; drawFL(T, c.x, c.y, fm[1] * (c.r / ET[T].r), c.dir || 6, 'die', c.age || 0, fm[2] === '0' ? '' : fm[2] || (MAPC.tint ? 'm' : ''), null); }
   else if (LPC_SCALE[T]) drawLPC(T, c.x, c.y, LPC_SCALE[T] * (c.r / ET[T].r), 4, Math.min(5, Math.floor((c.age || 0) / 0.09)), '');
   else if (SPR_SIZE[T]) { const h = SPR_SIZE[T] * 0.95; drawSprite(T, c.x + (c.flip ? -1 : 1) * h * 0.3, c.y + h * 0.1, h, c.flip ? -1 : 1, (c.flip ? -1 : 1) * 1.45, 0, 'd'); }
   ctx.globalAlpha = 1;
