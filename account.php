@@ -1,201 +1,171 @@
 <?php
-// Contas e progresso na nuvem do Ashen Horde. Dados guardados FORA da pasta pública (public_html).
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
-
-$pos = strpos(__DIR__, '/public_html');
-$dataDir = $pos !== false ? substr(__DIR__, 0, $pos) : dirname(__DIR__);
-$FILE = $dataDir . '/ashen-accounts.json';
-$RLF  = $dataDir . '/ashen-acct-ratelimit.json';
-const MAX_ACCOUNTS = 5000;
+// Contas e progresso na nuvem do Ashen Horde (SQLite). Dados FORA da pasta publica.
+require __DIR__ . '/_ashen.php';
+const MAX_ACCOUNTS = 100000;
 const MAX_DATA = 40000;   // bytes do progresso
+const LOGIN_TRIES = 8;    // erros de senha por (conta + dispositivo) em 10 min
+const ACCOUNT_SPRAY = 60; // erros de senha numa conta, somando todos os IPs, em 10 min
 
-function out($code, $arr) { http_response_code($code); echo json_encode($arr, JSON_UNESCAPED_UNICODE); exit; }
-if ($_SERVER['REQUEST_METHOD'] !== 'POST') out(405, ['error' => 'Method not allowed']);
-$in = json_decode((string)file_get_contents('php://input'), true);
-if (!is_array($in)) out(400, ['error' => 'Bad request']);
+if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') ash_out(405, ['error' => 'Method not allowed']);
+$in = ash_body(100000);
+if ($in === null) ash_out(400, ['error' => 'Bad request']);
 $act = (string)($in['action'] ?? '');
-
-// ---- limite de tentativas por IP (login/cadastro/recuperação): 20 a cada 10 min ----
-function rateLimit($dataDir, $RLF, $cost) {
-    $ip = hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '0'); $now = time();
-    $fp = fopen($RLF, 'c+'); if (!$fp) return;
-    flock($fp, LOCK_EX);
-    $rl = json_decode((string)stream_get_contents($fp), true) ?: [];
-    foreach ($rl as $k => $v) $rl[$k] = array_values(array_filter($v, fn($t) => $now - $t < 600));
-    $rl = array_filter($rl);
-    $h = $rl[$ip] ?? [];
-    if (count($h) + $cost > 20) { flock($fp, LOCK_UN); fclose($fp); out(429, ['error' => 'Too many attempts. Wait a few minutes.']); }
-    for ($i = 0; $i < $cost; $i++) $h[] = $now;
-    $rl[$ip] = $h;
-    ftruncate($fp, 0); rewind($fp); fwrite($fp, json_encode($rl)); fflush($fp); flock($fp, LOCK_UN); fclose($fp);
-}
+$ip = ash_ip();
+$db = ash_db();
 
 function validUser($u) { return is_string($u) && preg_match('/^[A-Za-z0-9_.\-]{3,16}$/', $u); }
 function validData($d) {
-    if (!is_array($d) || !isset($d['souls']) || !is_numeric($d['souls']) || $d['souls'] < 0) return false;
+    if (!is_array($d) || !isset($d['souls']) || !is_numeric($d['souls']) || $d['souls'] < 0 || $d['souls'] > 1e12 || !is_finite((float)$d['souls'])) return false;
     if (isset($d['nodes']) && !is_array($d['nodes'])) return false;
-    return strlen(json_encode($d)) <= MAX_DATA;
+    $j = json_encode($d);
+    return $j !== false && strlen($j) <= MAX_DATA;
 }
-
-// ---- acesso ao arquivo com trava ----
-function openDb($FILE) {
-    $fp = fopen($FILE, 'c+'); if (!$fp) out(500, ['error' => 'Storage unavailable']);
-    flock($fp, LOCK_EX);
-    $raw = (string)stream_get_contents($fp);
-    $db = json_decode($raw, true);
-    if (!is_array($db) || !isset($db['users'])) {
-        if (trim($raw) !== '') { flock($fp, LOCK_UN); fclose($fp); out(500, ['error' => 'Storage temporarily unavailable']); }   // arquivo ilegivel: NUNCA sobrescrever com banco vazio
-        $db = ['users' => []];
-    }
-    return [$fp, $db, $raw];
-}
-function closeDb($fp, $db, $write) {
-    if ($write) {
-        $enc = json_encode($db, JSON_UNESCAPED_UNICODE);
-        if ($enc === false || $enc === '') { flock($fp, LOCK_UN); fclose($fp); out(500, ['error' => 'Could not save']); }
-        $meta = stream_get_meta_data($fp); $path = $meta['uri'] ?? '';
-        if ($path !== '' && is_file($path) && (!is_file($path . '.bak') || time() - filemtime($path . '.bak') > 600)) @copy($path, $path . '.bak');   // backup a cada 10 min
-        ftruncate($fp, 0); rewind($fp); fwrite($fp, $enc); fflush($fp);
-    }
-    flock($fp, LOCK_UN); fclose($fp);
-}
-function newToken(&$u) {
+function limited($ok, $msg = 'Too many attempts. Wait a few minutes.') { if (!$ok) ash_out(429, ['error' => $msg]); }
+function getUser($db, $k) { $st = $db->prepare('SELECT * FROM users WHERE k=?'); $st->execute([$k]); return $st->fetch(PDO::FETCH_ASSOC) ?: null; }
+function newToken($db, $k) {
     $t = bin2hex(random_bytes(24));
-    $u['tokens'] = array_slice(array_merge($u['tokens'] ?? [], [['h' => hash('sha256', $t), 'at' => time()]]), -6);
+    $db->prepare('INSERT INTO tokens(h,k,at) VALUES(?,?,?)')->execute([hash('sha256', $t), $k, time()]);
+    $db->prepare('DELETE FROM tokens WHERE k=? AND h NOT IN (SELECT h FROM tokens WHERE k=? ORDER BY at DESC, rowid DESC LIMIT 6)')->execute([$k, $k]);
     return $t;
 }
-function findByToken(&$db, $token) {
-    if (!is_string($token) || strlen($token) !== 48) return null;
-    $h = hash('sha256', $token);
-    foreach ($db['users'] as $k => $u) foreach ($u['tokens'] ?? [] as $t) if (hash_equals($t['h'], $h)) return $k;
-    return null;
+function tokenUser($db, $token) {   // chave da conta dona do token, ou 401
+    if (!is_string($token) || strlen($token) !== 48 || !ctype_xdigit($token)) ash_out(401, ['error' => 'Session expired. Log in again.']);
+    $st = $db->prepare('SELECT k FROM tokens WHERE h=?'); $st->execute([hash('sha256', $token)]);
+    $k = $st->fetchColumn();
+    if ($k === false) ash_out(401, ['error' => 'Session expired. Log in again.']);
+    return (string)$k;
 }
-function summary($d) { return ['souls' => (int)($d['souls'] ?? 0), 'total' => (int)($d['total'] ?? 0), 'mapMax' => (int)($d['mapMax'] ?? 0)]; }
+function dj($s) { return $s === null || $s === '' ? null : json_decode($s, true); }
+function tx($db, $fn) {
+    $db->exec('BEGIN IMMEDIATE');
+    try { $r = $fn(); $db->exec('COMMIT'); return $r; }
+    catch (Throwable $e) { try { $db->exec('ROLLBACK'); } catch (Throwable $x) {} throw $e; }
+}
 
 switch ($act) {
 case 'register': {
-    rateLimit($dataDir, $RLF, 3);
+    limited(ash_rl('a:' . $ip, 20, 600, 3));
+    limited(ash_rl('reg:all', 300, 3600, 1), 'Registration is busy. Try again later.');
     $user = $in['user'] ?? ''; $pass = (string)($in['pass'] ?? ''); $email = trim((string)($in['email'] ?? ''));
-    if (!validUser($user)) out(400, ['error' => 'Username: 3-16 letters, numbers, _ . -']);
-    if (strlen($pass) < 6 || strlen($pass) > 100) out(400, ['error' => 'Password must have at least 6 characters']);
-    if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100)) out(400, ['error' => 'Invalid email']);
+    if (!validUser($user)) ash_out(400, ['error' => 'Username: 3-16 letters, numbers, _ . -']);
+    if (strlen($pass) < 6 || strlen($pass) > 100) ash_out(400, ['error' => 'Password must have at least 6 characters']);
+    if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100)) ash_out(400, ['error' => 'Invalid email']);
     $data = $in['data'] ?? null; if ($data !== null && !validData($data)) $data = null;
-    [$fp, $db] = openDb($FILE);
-    $key = strtolower($user);
-    if (isset($db['users'][$key])) { closeDb($fp, $db, false); out(409, ['error' => 'This username is taken']); }
-    if (count($db['users']) >= MAX_ACCOUNTS) { closeDb($fp, $db, false); out(503, ['error' => 'Registration is closed']); }
-    $u = ['name' => $user, 'hash' => password_hash($pass, PASSWORD_DEFAULT), 'email' => $email, 'data' => $data, 'prev' => null, 'ts' => $data ? time() : 0, 'created' => date('c'), 'tokens' => [], 'fails' => 0, 'lock' => 0];
-    $tok = newToken($u);
-    $db['users'][$key] = $u;
-    closeDb($fp, $db, true);
-    out(200, ['ok' => true, 'token' => $tok, 'name' => $user, 'ts' => $u['ts'], 'hasEmail' => $email !== '']);
+    $key = strtolower($user); $hash = password_hash($pass, PASSWORD_DEFAULT);   // custo de CPU fora da trava do banco
+    $res = tx($db, function () use ($db, $key, $user, $hash, $email, $data) {
+        if ((int)$db->query('SELECT COUNT(*) FROM users')->fetchColumn() >= MAX_ACCOUNTS) ash_out(503, ['error' => 'Registration is closed']);
+        $ts = $data ? time() : 0;
+        try {
+            $db->prepare('INSERT INTO users(k,name,hash,email,data,prev,ts,created) VALUES(?,?,?,?,?,NULL,?,?)')
+               ->execute([$key, $user, $hash, $email, $data ? json_encode($data, JSON_UNESCAPED_UNICODE) : null, $ts, date('c')]);
+        } catch (PDOException $e) { ash_out(409, ['error' => 'This username is taken']); }
+        return ['ok' => true, 'token' => newToken($db, $key), 'name' => $user, 'ts' => $ts, 'hasEmail' => $email !== ''];
+    });
+    ash_out(200, $res);
 }
 case 'login': {
-    rateLimit($dataDir, $RLF, 1);
+    limited(ash_rl('a:' . $ip, 20, 600, 1));
     $user = (string)($in['user'] ?? ''); $pass = (string)($in['pass'] ?? '');
-    [$fp, $db] = openDb($FILE);
-    $key = strtolower($user);
-    if (!isset($db['users'][$key])) { closeDb($fp, $db, false); out(401, ['error' => 'Wrong username or password']); }
-    $u = &$db['users'][$key];
-    if (($u['lock'] ?? 0) > time()) { closeDb($fp, $db, false); out(429, ['error' => 'Account locked for a few minutes after failed attempts']); }
-    if (!password_verify($pass, $u['hash'])) {
-        $u['fails'] = ($u['fails'] ?? 0) + 1;
-        if ($u['fails'] >= 8) { $u['lock'] = time() + 600; $u['fails'] = 0; }
-        closeDb($fp, $db, true); out(401, ['error' => 'Wrong username or password']);
+    $key = strtolower($user); if (strlen($key) > 40) $key = substr($key, 0, 40);
+    // bloqueio por conta + dispositivo: quem erra a senha trava so a si mesmo, nao o dono da conta
+    $fb = 'f:' . $key . '|' . $ip;
+    if (ash_rl_count($fb, 600) >= LOGIN_TRIES) ash_out(429, ['error' => 'Too many wrong passwords from this device. Wait a few minutes.']);
+    $stk = $db->prepare('SELECT 1 FROM known WHERE k=? AND ip=? AND at>?'); $stk->execute([$key, $ip, time() - 2592000]);
+    $trusted = (bool)$stk->fetchColumn();
+    if (!$trusted && ash_rl_count('g:' . $key, 600) >= ACCOUNT_SPRAY) ash_out(429, ['error' => 'This account is under heavy login attempts. Try again in a few minutes.']);
+    $u = getUser($db, $key);
+    $ok = password_verify($pass, $u ? $u['hash'] : '$2y$10$1hnfcS.QnOUgs7XEAR9uyuFTqB7B.ydKLuaGQUO/CUqHoBwnl/Qca');   // mesmo custo exista a conta ou nao
+    if (!$u || !$ok) {
+        ash_rl_add($fb); if ($u) ash_rl_add('g:' . $key);
+        ash_out(401, ['error' => 'Wrong username or password']);
     }
-    $u['fails'] = 0; $u['lock'] = 0;
-    $tok = newToken($u);
-    $res = ['ok' => true, 'token' => $tok, 'name' => $u['name'], 'ts' => (int)$u['ts'], 'data' => $u['data'], 'hasEmail' => !empty($u['email'])];
-    closeDb($fp, $db, true);
-    out(200, $res);
+    ash_rl_clear($fb);
+    $res = tx($db, function () use ($db, $key, $ip, $u) {
+        $db->prepare('INSERT OR REPLACE INTO known(k,ip,at) VALUES(?,?,?)')->execute([$key, $ip, time()]);
+        return ['ok' => true, 'token' => newToken($db, $key), 'name' => $u['name'], 'ts' => (int)$u['ts'], 'data' => dj($u['data']), 'hasEmail' => $u['email'] !== ''];
+    });
+    ash_out(200, $res);
 }
 case 'load': {
-    [$fp, $db] = openDb($FILE);
-    $k = findByToken($db, $in['token'] ?? null);
-    if ($k === null) { closeDb($fp, $db, false); out(401, ['error' => 'Session expired. Log in again.']); }
-    $u = $db['users'][$k]; closeDb($fp, $db, false);
-    out(200, ['ok' => true, 'name' => $u['name'], 'ts' => (int)$u['ts'], 'data' => $u['data'], 'hasPrev' => !empty($u['prev']), 'hasEmail' => !empty($u['email'])]);
+    $k = tokenUser($db, $in['token'] ?? null); $u = getUser($db, $k);
+    if (!$u) ash_out(401, ['error' => 'Session expired. Log in again.']);
+    ash_out(200, ['ok' => true, 'name' => $u['name'], 'ts' => (int)$u['ts'], 'data' => dj($u['data']), 'hasPrev' => !empty($u['prev']), 'hasEmail' => $u['email'] !== '']);
 }
 case 'save': {
     $data = $in['data'] ?? null; $base = (int)($in['base'] ?? 0); $force = !empty($in['force']);
-    if (!validData($data)) out(400, ['error' => 'Invalid save data']);
-    [$fp, $db] = openDb($FILE);
-    $k = findByToken($db, $in['token'] ?? null);
-    if ($k === null) { closeDb($fp, $db, false); out(401, ['error' => 'Session expired. Log in again.']); }
-    $u = &$db['users'][$k];
-    if (!$force && (int)$u['ts'] !== $base && $u['data']) { $res = ['error' => 'conflict', 'ts' => (int)$u['ts'], 'data' => $u['data']]; closeDb($fp, $db, false); out(409, $res); }
-    // guarda a versão anterior só quando o progresso muda de verdade (proteção contra reset acidental)
-    if ($u['data'] && json_encode($u['data']) !== json_encode($data)) $u['prev'] = $u['data'];
-    $u['data'] = $data; $u['ts'] = max(time(), (int)$u['ts'] + 1);
-    $ts = (int)$u['ts'];
-    closeDb($fp, $db, true);
-    out(200, ['ok' => true, 'ts' => $ts]);
+    if (!validData($data)) ash_out(400, ['error' => 'Invalid save data']);
+    $k = tokenUser($db, $in['token'] ?? null);
+    $new = json_encode($data, JSON_UNESCAPED_UNICODE);
+    $res = tx($db, function () use ($db, $k, $new, $base, $force) {
+        $u = getUser($db, $k);
+        if (!$u) ash_out(401, ['error' => 'Session expired. Log in again.']);
+        if (!$force && (int)$u['ts'] !== $base && $u['data']) ash_out(409, ['error' => 'conflict', 'ts' => (int)$u['ts'], 'data' => dj($u['data'])]);
+        $prev = $u['prev'];
+        if ($u['data'] && $u['data'] !== $new && json_encode(dj($u['data'])) !== json_encode(dj($new))) $prev = $u['data'];   // so guarda a versao anterior quando o progresso muda de verdade
+        $ts = max(time(), (int)$u['ts'] + 1);
+        $db->prepare('UPDATE users SET data=?, prev=?, ts=? WHERE k=?')->execute([$new, $prev, $ts, $k]);
+        return ['ok' => true, 'ts' => $ts];
+    });
+    ash_out(200, $res);
 }
 case 'restore': {
-    [$fp, $db] = openDb($FILE);
-    $k = findByToken($db, $in['token'] ?? null);
-    if ($k === null) { closeDb($fp, $db, false); out(401, ['error' => 'Session expired. Log in again.']); }
-    $u = &$db['users'][$k];
-    if (empty($u['prev'])) { closeDb($fp, $db, false); out(404, ['error' => 'No previous save']); }
-    $cur = $u['data']; $u['data'] = $u['prev']; $u['prev'] = $cur; $u['ts'] = max(time(), (int)$u['ts'] + 1);
-    $res = ['ok' => true, 'ts' => (int)$u['ts'], 'data' => $u['data']];
-    closeDb($fp, $db, true);
-    out(200, $res);
+    $k = tokenUser($db, $in['token'] ?? null);
+    $res = tx($db, function () use ($db, $k) {
+        $u = getUser($db, $k);
+        if (!$u) ash_out(401, ['error' => 'Session expired. Log in again.']);
+        if (empty($u['prev'])) ash_out(404, ['error' => 'No previous save']);
+        $ts = max(time(), (int)$u['ts'] + 1);
+        $db->prepare('UPDATE users SET data=?, prev=?, ts=? WHERE k=?')->execute([$u['prev'], $u['data'], $ts, $k]);
+        return ['ok' => true, 'ts' => $ts, 'data' => dj($u['prev'])];
+    });
+    ash_out(200, $res);
 }
 case 'email': {
     $email = trim((string)($in['email'] ?? ''));
-    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100) out(400, ['error' => 'Invalid email']);
-    [$fp, $db] = openDb($FILE);
-    $k = findByToken($db, $in['token'] ?? null);
-    if ($k === null) { closeDb($fp, $db, false); out(401, ['error' => 'Session expired. Log in again.']); }
-    $db['users'][$k]['email'] = $email;
-    closeDb($fp, $db, true);
-    out(200, ['ok' => true]);
+    if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100) ash_out(400, ['error' => 'Invalid email']);
+    $k = tokenUser($db, $in['token'] ?? null);
+    $db->prepare('UPDATE users SET email=? WHERE k=?')->execute([$email, $k]);
+    ash_out(200, ['ok' => true]);
 }
 case 'logout': {
-    [$fp, $db] = openDb($FILE);
-    $k = findByToken($db, $in['token'] ?? null);
-    if ($k !== null) { $h = hash('sha256', $in['token']); $db['users'][$k]['tokens'] = array_values(array_filter($db['users'][$k]['tokens'], fn($t) => !hash_equals($t['h'], $h))); closeDb($fp, $db, true); }
-    else closeDb($fp, $db, false);
-    out(200, ['ok' => true]);
+    $t = $in['token'] ?? null;
+    if (is_string($t) && strlen($t) === 48 && ctype_xdigit($t)) $db->prepare('DELETE FROM tokens WHERE h=?')->execute([hash('sha256', $t)]);
+    ash_out(200, ['ok' => true]);
 }
 case 'reset_request': {
-    rateLimit($dataDir, $RLF, 4);
-    $user = (string)($in['user'] ?? '');
-    [$fp, $db] = openDb($FILE);
-    $key = strtolower($user); $mail = null; $code = null;
-    if (isset($db['users'][$key]) && !empty($db['users'][$key]['email'])) {
-        $u = &$db['users'][$key];
-        if (time() - (int)($u['rq'] ?? 0) > 60) {
-            $code = (string)random_int(100000, 999999);
-            $u['reset'] = ['h' => hash('sha256', $code), 'exp' => time() + 900, 'tries' => 0]; $u['rq'] = time();
-            $mail = $u['email'];
-        }
-        unset($u);
+    limited(ash_rl('a:' . $ip, 20, 600, 4));
+    $key = strtolower((string)($in['user'] ?? '')); if (strlen($key) > 40) $key = substr($key, 0, 40);
+    $mail = null; $code = null;
+    $u = getUser($db, $key);
+    if ($u && $u['email'] !== '' && time() - (int)$u['rq'] > 60) {
+        $code = (string)random_int(100000, 999999); $mail = $u['email'];
+        $db->prepare('UPDATE users SET reset_h=?, reset_exp=?, reset_tries=0, rq=? WHERE k=?')->execute([hash('sha256', $code), time() + 900, time(), $key]);
     }
-    closeDb($fp, $db, $mail !== null);
     if ($mail) {
         @mail($mail, 'Ashen Horde - password reset code', "Your Ashen Horde reset code is: $code\nIt expires in 15 minutes. If you did not ask for it, ignore this email.",
               "From: Ashen Horde <noreply@magodainformatica.com.br>\r\nContent-Type: text/plain; charset=utf-8");
     }
-    out(200, ['ok' => true, 'msg' => 'If that account has an email, a code was sent.']);   // resposta igual para não revelar quais contas existem
+    ash_out(200, ['ok' => true, 'msg' => 'If that account has an email, a code was sent.']);   // resposta igual para nao revelar quais contas existem
 }
 case 'reset_confirm': {
-    rateLimit($dataDir, $RLF, 2);
-    $user = (string)($in['user'] ?? ''); $code = trim((string)($in['code'] ?? '')); $pass = (string)($in['pass'] ?? '');
-    if (strlen($pass) < 6 || strlen($pass) > 100) out(400, ['error' => 'Password must have at least 6 characters']);
-    [$fp, $db] = openDb($FILE);
-    $key = strtolower($user);
-    $u = isset($db['users'][$key]) ? $db['users'][$key] : null;
-    $r = $u['reset'] ?? null;
-    if (!$r || $r['exp'] < time() || $r['tries'] >= 5) { closeDb($fp, $db, false); out(400, ['error' => 'Invalid or expired code']); }
-    if (!hash_equals($r['h'], hash('sha256', $code))) { $db['users'][$key]['reset']['tries']++; closeDb($fp, $db, true); out(400, ['error' => 'Invalid or expired code']); }
-    $db['users'][$key]['hash'] = password_hash($pass, PASSWORD_DEFAULT);
-    $db['users'][$key]['reset'] = null; $db['users'][$key]['tokens'] = []; $db['users'][$key]['fails'] = 0; $db['users'][$key]['lock'] = 0;
-    closeDb($fp, $db, true);
-    out(200, ['ok' => true]);
+    limited(ash_rl('a:' . $ip, 20, 600, 2));
+    $key = strtolower((string)($in['user'] ?? '')); if (strlen($key) > 40) $key = substr($key, 0, 40);
+    $code = trim((string)($in['code'] ?? '')); $pass = (string)($in['pass'] ?? '');
+    if (strlen($pass) < 6 || strlen($pass) > 100) ash_out(400, ['error' => 'Password must have at least 6 characters']);
+    $hash = password_hash($pass, PASSWORD_DEFAULT);
+    tx($db, function () use ($db, $key, $code, $hash) {
+        $u = getUser($db, $key);
+        if (!$u || !$u['reset_h'] || (int)$u['reset_exp'] < time() || (int)$u['reset_tries'] >= 5) ash_out(400, ['error' => 'Invalid or expired code']);
+        if (!hash_equals($u['reset_h'], hash('sha256', $code))) {
+            $db->prepare('UPDATE users SET reset_tries=reset_tries+1 WHERE k=?')->execute([$key]);
+            $db->exec('COMMIT'); ash_out(400, ['error' => 'Invalid or expired code']);   // grava a tentativa mesmo no erro
+        }
+        $db->prepare('UPDATE users SET hash=?, reset_h=NULL, reset_exp=0, reset_tries=0 WHERE k=?')->execute([$hash, $key]);
+        $db->prepare('DELETE FROM tokens WHERE k=?')->execute([$key]);
+        $db->prepare('DELETE FROM rl WHERE b=? OR b LIKE ?')->execute(['g:' . $key, 'f:' . $key . '|%']);
+    });
+    ash_out(200, ['ok' => true]);
 }
 default:
-    out(400, ['error' => 'Unknown action']);
+    ash_out(400, ['error' => 'Unknown action']);
 }

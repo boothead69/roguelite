@@ -2715,6 +2715,7 @@ function syncSoul() { const r = soulRaw(realT, kills, P.lvl, bossKills, evSouls)
 const xpNeed = l => Math.floor(5 + (l - 1) * 5 + Math.pow(l - 1, 1.7));
 
 function newGame() {
+  try { runStart(); } catch (e) {}
   P = { x: 0, y: 0, r: 13, hp: 100, maxHp: 100, speed: 175, regen: 0, magnet: 80, dmgMul: 1, cdMul: 1, area: 1, armor: 0,
         lvl: 1, xp: 0, next: xpNeed(1), fx: 1, fy: 0, inv: 0, hurt: 0, walk: 0, slowT: 0, skills: {}, passives: {} };
   P.skills[HERO.skill] = { lvl: 1, t: 0.3, evo: false };
@@ -6619,6 +6620,7 @@ $('treeBtn').onclick = () => openTree('menu');
 $('cards').addEventListener('click', () => SFX.play('card'));
 
 const PATCH = [
+  ['v111', 'Dec 5, 2026', 'Server hardening', ['Online accounts moved to a faster database, so logging in stays quick even with many players.','Ranking scores are now checked against the real time the server saw the run take, so fake scores can no longer be posted from outside the game.','Wrong passwords now only lock the device that tried them, not the owner of the account.']],
   ['v110', 'Dec 5, 2026', 'Boss fights rework', ['New boss mechanic: when a boss reaches 66% and 33% health it raises a shield and crystal totems appear in the arena. Destroy every totem to shatter the shield - the boss is then stunned for a few seconds and takes more damage.','Each boss fight now rolls a variation: one attack is swapped for another from that boss\'s own moveset, so no two fights play out the same.','Boss attacks (ground zones, rings, beams, impact markers) now have a sharp bright outline drawn on top of your skill effects, so danger stays readable even with a screen full of spells.']],
   ['v109', 'Dec 5, 2026', 'Longer boss fights', ['Bosses have more health, and now take at most about 2% of their health per second, so a maxed-out build can no longer delete them in a few seconds.', 'Cleaner screen in boss arenas: your skill effects are fainter, particles are limited, and cooldown reduction is capped lower while a boss is alive, so skills no longer all fire at once.']],
   ['v108', 'Dec 5, 2026', 'Admin button', ['Accounts with admin rights now get an ADMIN PANEL button at the top of Options, so the tuning panel can be opened on a phone (no T key needed).']],
@@ -6747,12 +6749,14 @@ function deviceName() {
   store.set('horda_device', n); return n;
 }
 let lastRun = null;
+var RUNTOK = null;   // ficha de partida: o servidor mede o tempo real da run (impede ranking forjado por curl)
+function runStart() { RUNTOK = null; try { fetch('api.php', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ start: 1 }) }).then(r => r.json()).then(j => { if (j && j.rid) RUNTOK = j.rid; }).catch(() => {}); } catch (e) {} }
 const rankRows = (top, me) => top && top.length ? '<table class="rtab">' + top.map((r, i) => `<tr class="${me && r.name.toLowerCase() === me.toLowerCase() ? 'me' : ''}"><td>#${i + 1}</td><td class="n">${r.name.replace(/[<>&]/g, '')}</td><td>${r.win ? '<span class="w">★ Victory</span>' : 'Wave ' + r.wave}</td><td>${r.kills} kills</td><td>${fmtTime(r.time)}</td><td>${r.hero || ''} · L${r.lvl}</td></tr>`).join('') + '</table>' : '<p class="sub" style="font-size:13px">No scores yet — be the first!</p>';
 async function fetchTop(realm, n, sm, dg, en) {
   try { const r = await fetch('api.php?realm=' + realm + '&top=' + (n || 10) + (sm ? '&sm=1' : '') + (dg ? '&dg=' + dg : '') + (en ? '&en=1' : ''), { cache: 'no-store' }); if (!r.ok) throw 0; return (await r.json()).top || []; } catch (e) { return null; }
 }
 async function prepRank(win) {
-  lastRun = { realm: DNG > 0 ? 5 + MAPI : MAPI, wave, kills, time: Math.floor(realT), lvl: P.lvl, hero: HERO.name, win: ENDLESS ? false : !!win, sm: usedSummon, dg: DNG, tuned: tunedRun, en: ENDLESS };
+  lastRun = { rid: RUNTOK, realm: DNG > 0 ? 5 + MAPI : MAPI, wave, kills, time: Math.floor(realT), lvl: P.lvl, hero: HERO.name, win: ENDLESS ? false : !!win, sm: usedSummon, dg: DNG, tuned: tunedRun, en: ENDLESS };
   $('rankName').value = store.get('horda_name', '') || deviceName();
   $('rankSend').disabled = !!tunedRun; $('rankSend').textContent = tunedRun ? 'NOT RANKED' : 'SUBMIT';
   $('rankMsg').textContent = 'Keep the device name or type yours, then submit to the ' + MAPS[MAPI].name + (DNG > 0 ? ' Danger ' + DNG : '') + (usedSummon ? ' Summon' : '') + ' ranking' + (usedSummon ? ' (you used Summon Boss, so this run is ranked apart from the normal ranking).' : '.');
