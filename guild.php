@@ -7,11 +7,7 @@ const MAX_MEMBERS = 30;
 const MAX_PRESET = 11;     // ids 0..11
 
 $db = ash_db();
-$db->exec('CREATE TABLE IF NOT EXISTS guilds(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, nk TEXT NOT NULL UNIQUE, owner TEXT NOT NULL UNIQUE,
-  mode TEXT NOT NULL DEFAULT "request", preset INTEGER NOT NULL DEFAULT 0, logo BLOB, logo_st TEXT NOT NULL DEFAULT "none", created INTEGER NOT NULL)');
-$db->exec('CREATE TABLE IF NOT EXISTS gmembers(k TEXT PRIMARY KEY, gid INTEGER NOT NULL, joined INTEGER NOT NULL)');
-$db->exec('CREATE INDEX IF NOT EXISTS gm_g ON gmembers(gid)');
-$db->exec('CREATE TABLE IF NOT EXISTS greq(k TEXT NOT NULL, gid INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(k, gid))');
+ash_guild_schema($db);
 
 // ---- imagem do logo publico (GET guild.php?logo=ID): so se aprovado ----
 if (($_SERVER['REQUEST_METHOD'] ?? '') === 'GET') {
@@ -49,7 +45,8 @@ function badName($n) {   // filtro simples (pt/en) com troca de leetspeak; moder
 function gjson($db, $g, $viewer = null) {
     $cnt = $db->prepare('SELECT COUNT(*) FROM gmembers WHERE gid=?'); $cnt->execute([$g['id']]);
     $o = ['id' => (int)$g['id'], 'name' => $g['name'], 'mode' => $g['mode'], 'members' => (int)$cnt->fetchColumn(), 'max' => MAX_MEMBERS,
-          'preset' => (int)$g['preset'], 'img' => $g['logo_st'] === 'ok', 'ownerName' => userName($db, $g['owner'])];
+          'preset' => (int)$g['preset'], 'img' => $g['logo_st'] === 'ok', 'ownerName' => userName($db, $g['owner']), 'tag' => $g['tag']];
+    [$o['level'], $o['active']] = ash_guild_level($db, (int)$g['id']);
     return $o;
 }
 function makeLogo($data) {   // data:image/...;base64 -> PNG 128x128 limpo, ou null
@@ -64,6 +61,33 @@ function makeLogo($data) {   // data:image/...;base64 -> PNG 128x128 limpo, ou n
     imagecopyresampled($dst, $src, 0, 0, intdiv($w - $s, 2), intdiv($h - $s, 2), 128, 128, $s, $s);
     ob_start(); imagepng($dst, null, 9); $png = ob_get_clean();
     return $png !== '' && strlen($png) < 60000 ? $png : null;
+}
+const G_SKINS = ['met_crown', 'raio_crown', 'rel_crown'];   // 1a, 2a e 3a vitoria semanal do jogador
+function guildWeekScore($db, $gid, $wk) {
+    $st = $db->prepare('SELECT pts FROM gscore WHERE wk=? AND gid=? ORDER BY pts DESC LIMIT 10'); $st->execute([$wk, $gid]);
+    return (int)array_sum($st->fetchAll(PDO::FETCH_COLUMN));
+}
+function resolveWeek($db) {   // fecha a semana passada uma vez: guilda com >=5 jogadores pontuando e maior placar leva; os jogadores ganham skin
+    $wk = ash_week(time() - 604800);
+    $st = $db->prepare('SELECT 1 FROM gweeks WHERE wk=?'); $st->execute([$wk]); if ($st->fetchColumn()) return;
+    tx($db, function () use ($db, $wk) {
+        $st = $db->prepare('SELECT 1 FROM gweeks WHERE wk=?'); $st->execute([$wk]); if ($st->fetchColumn()) return;
+        $q = $db->prepare('SELECT gid, COUNT(*) n FROM gscore WHERE wk=? GROUP BY gid HAVING n>=5'); $q->execute([$wk]);
+        $best = 0; $bs = -1;
+        foreach ($q->fetchAll(PDO::FETCH_ASSOC) as $r) { $sc = guildWeekScore($db, (int)$r['gid'], $wk); if ($sc > $bs || ($sc === $bs && (int)$r['gid'] < $best)) { $bs = $sc; $best = (int)$r['gid']; } }
+        $db->prepare('INSERT INTO gweeks(wk,winner) VALUES(?,?)')->execute([$wk, $best]);
+        if ($best) {
+            $m = $db->prepare('SELECT k FROM gscore WHERE wk=? AND gid=?'); $m->execute([$wk, $best]);
+            foreach ($m->fetchAll(PDO::FETCH_COLUMN) as $k) {
+                $c = $db->prepare('SELECT COUNT(*) FROM gaward WHERE k=?'); $c->execute([$k]); $n = (int)$c->fetchColumn();
+                $db->prepare('INSERT OR IGNORE INTO gaward(wk,k,skin) VALUES(?,?,?)')->execute([$wk, $k, G_SKINS[min($n, count(G_SKINS) - 1)]]);
+            }
+        }
+    });
+}
+function myAwards($db, $k) {
+    resolveWeek($db);
+    $st = $db->prepare('SELECT skin FROM gaward WHERE k=? ORDER BY wk'); $st->execute([$k]); return array_values(array_unique($st->fetchAll(PDO::FETCH_COLUMN)));
 }
 function admKey() { $f = ASH_DIR . '/ashen-admin.key'; return is_file($f) ? trim((string)file_get_contents($f)) : ''; }
 function tx($db, $fn) { $db->exec('BEGIN IMMEDIATE'); try { $r = $fn(); $db->exec('COMMIT'); return $r; } catch (Throwable $e) { try { $db->exec('ROLLBACK'); } catch (Throwable $x) {} throw $e; } }
@@ -91,11 +115,27 @@ case 'me': {
             $rq = $db->prepare('SELECT r.k, u.name FROM greq r JOIN users u ON u.k=r.k WHERE r.gid=? ORDER BY r.at LIMIT 30'); $rq->execute([$gid]);
             $gj['requests'] = $rq->fetchAll(PDO::FETCH_ASSOC);
         }
+        $gj['perk'] = ['souls' => G_SOULS[$gj['level'] - 1], 'title' => $gj['level'] >= 5];
+        $wk = ash_week(); $gj['score'] = guildWeekScore($db, $gid, $wk);
         $res['guild'] = $gj;
     } else {
         $rq = $db->prepare('SELECT gid FROM greq WHERE k=?'); $rq->execute([$k]); $res['pending'] = array_map('intval', $rq->fetchAll(PDO::FETCH_COLUMN));
     }
+    $res['week'] = ash_week(); $res['awards'] = myAwards($db, $k); $res['reward'] = G_SKINS;
     ash_out(200, $res);
+}
+case 'rank': {   // ranking semanal de guildas + vencedora da semana passada
+    lim(ash_rl('gr:' . $ip, 60, 60)); resolveWeek($db); $wk = ash_week();
+    $st = $db->prepare('SELECT gid, COUNT(*) n FROM gscore WHERE wk=? GROUP BY gid'); $st->execute([$wk]); $rows = [];
+    foreach ($st->fetchAll(PDO::FETCH_ASSOC) as $r) {
+        $g = $db->prepare('SELECT * FROM guilds WHERE id=?'); $g->execute([(int)$r['gid']]); $g = $g->fetch(PDO::FETCH_ASSOC); if (!$g) continue;
+        $j = gjson($db, $g); $j['score'] = guildWeekScore($db, (int)$g['id'], $wk); $j['scorers'] = (int)$r['n']; $rows[] = $j;
+    }
+    usort($rows, fn($a, $b) => $b['score'] <=> $a['score']);
+    $pw = $db->prepare('SELECT winner FROM gweeks WHERE wk=?'); $pw->execute([ash_week(time() - 604800)]); $w = (int)$pw->fetchColumn(); $last = null;
+    if ($w) { $g = $db->prepare('SELECT * FROM guilds WHERE id=?'); $g->execute([$w]); $g = $g->fetch(PDO::FETCH_ASSOC); if ($g) $last = gjson($db, $g); }
+    $left = 604800 - ((time() - (new DateTime('monday this week 00:00', new DateTimeZone('America/Sao_Paulo')))->getTimestamp()) % 604800);
+    ash_out(200, ['ok' => true, 'week' => $wk, 'top' => array_slice($rows, 0, 20), 'last' => $last, 'endsIn' => $left, 'need' => 5, 'reward' => G_SKINS]);
 }
 case 'create': {
     $k = tokUser($db, $in['token'] ?? null); lim(ash_rl('gc:' . $k, 5, 3600)); lim(ash_rl('gc:all', 200, 3600));
@@ -103,6 +143,9 @@ case 'create': {
     $name = trim(preg_replace('/\s+/', ' ', ash_s($in['name'] ?? '')));
     if (!preg_match('/^[A-Za-z0-9][A-Za-z0-9 \'\-_.]{1,18}[A-Za-z0-9]$/', $name)) ash_out(400, ['error' => 'Guild name: 3-20 characters, letters, numbers, spaces and \' - _ .']);
     if (badName($name)) ash_out(400, ['error' => 'That name is not allowed.']);
+    $tag = strtoupper(trim(ash_s($in['tag'] ?? '')));
+    if (!preg_match('/^[A-Z0-9]{2,4}$/', $tag)) ash_out(400, ['error' => 'Tag: 2-4 letters or numbers (shown as [TAG] in the ranking).']);
+    if (badName($tag)) ash_out(400, ['error' => 'That tag is not allowed.']);
     $mode = ash_s($in['mode'] ?? 'request') === 'open' ? 'open' : 'request';
     $logo = $in['logo'] ?? []; $preset = 0; $png = null; $st = 'none';
     if (is_array($logo) && ($logo['type'] ?? '') === 'img') {
@@ -110,9 +153,9 @@ case 'create': {
         if ($png === null) ash_out(400, ['error' => 'Could not use that image. Use a PNG, JPEG or WebP, or pick a ready-made emblem.']);
         $st = 'pending'; $preset = max(0, min(MAX_PRESET, (int)($logo['preset'] ?? 0)));
     } elseif (is_array($logo)) $preset = max(0, min(MAX_PRESET, (int)($logo['id'] ?? 0)));
-    $res = tx($db, function () use ($db, $k, $name, $mode, $preset, $png, $st) {
+    $res = tx($db, function () use ($db, $k, $name, $tag, $mode, $preset, $png, $st) {
         if (myGuildId($db, $k)) ash_out(409, ['error' => 'You are already in a guild.']);
-        try { $db->prepare('INSERT INTO guilds(name,nk,owner,mode,preset,logo,logo_st,created) VALUES(?,?,?,?,?,?,?,?)')->execute([$name, normName($name), $k, $mode, $preset, $png, $st, time()]); }
+        try { $db->prepare('INSERT INTO guilds(name,nk,owner,mode,preset,logo,logo_st,created,tag) VALUES(?,?,?,?,?,?,?,?,?)')->execute([$name, normName($name), $k, $mode, $preset, $png, $st, time(), $tag]); }
         catch (PDOException $e) { ash_out(409, ['error' => 'That guild name (or you already own a guild) is taken.']); }
         $gid = (int)$db->lastInsertId();
         $db->prepare('INSERT INTO gmembers(k,gid,joined) VALUES(?,?,?)')->execute([$k, $gid, time()]);

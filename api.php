@@ -9,7 +9,7 @@ function out($code, $arr) { ash_out($code, $arr); }
 function rk($r) { return $r["win"] ? [1, -$r["time"], 0, 0] : [0, $r['wave'], $r['kills'], -$r['time']]; }
 function sortRank(&$d) { usort($d, function ($a, $b) { return rk($b) <=> rk($a); }); }
 function better($n, $o) { return rk($n) > rk($o); }
-function pub($r) { return ['name' => $r['name'], 'wave' => (int)$r['wave'], 'kills' => (int)$r['kills'], 'time' => (int)$r['time'], 'lvl' => (int)$r['lvl'], 'hero' => $r['hero'], 'win' => (bool)$r['win']]; }
+function pub($r) { return ['gtag' => $r['gtag'] ?? '', 'gp' => (int)($r['gp'] ?? 0), 'gi' => !empty($r['gi']) ? (int)($r['gid'] ?? 0) : 0, 'gl' => (int)($r['gl'] ?? 1), 'name' => $r['name'], 'wave' => (int)$r['wave'], 'kills' => (int)$r['kills'], 'time' => (int)$r['time'], 'lvl' => (int)$r['lvl'], 'hero' => $r['hero'], 'win' => (bool)$r['win']]; }
 
 $hidFile = $dataDir . '/ashen-hidden.json';
 function hiddenList() { global $hidFile; $h = is_file($hidFile) ? (json_decode((string)file_get_contents($hidFile), true) ?: []) : []; return is_array($h) ? $h : []; }
@@ -74,6 +74,23 @@ $up = $db->prepare('UPDATE runs SET used=used+1 WHERE rid=? AND used<3'); $up->e
 if ($up->rowCount() !== 1) out(400, ['error' => 'Run could not be verified. Reload the game and play a new run.']);
 
 $row = ['name' => $name, 'wave' => $wave, 'kills' => $kills, 'time' => $time, 'lvl' => $lvl, 'hero' => $hero, 'win' => $win, 'at' => date('c')];
+// guilda (opcional): com a conta logada, a run vira pontos semanais da guilda e o ranking mostra a tag
+try {
+    ash_guild_schema($db); $gk = ash_token_user($db, $in['token'] ?? null);
+    if ($gk !== null) {
+        $gq = $db->prepare('SELECT g.id, g.tag, g.preset, g.logo_st FROM gmembers m JOIN guilds g ON g.id=m.gid WHERE m.k=?'); $gq->execute([$gk]); $gg = $gq->fetch(PDO::FETCH_ASSOC);
+        if ($gg) {
+            [$glv] = ash_guild_level($db, (int)$gg['id']);
+            $row += ['gtag' => $gg['tag'], 'gid' => (int)$gg['id'], 'gp' => (int)$gg['preset'], 'gi' => $gg['logo_st'] === 'ok', 'gl' => $glv];
+            $db->prepare('INSERT INTO gactive(k,at) VALUES(?,?) ON CONFLICT(k) DO UPDATE SET at=excluded.at')->execute([$gk, time()]);
+            if (!$sm) {
+                $pts = ash_run_points($wave, $kills, $win, $realm, $dg);
+                $db->prepare('INSERT INTO gscore(wk,k,gid,pts) VALUES(?,?,?,?) ON CONFLICT(wk,k) DO UPDATE SET pts=MAX(pts, excluded.pts), gid=excluded.gid')->execute([ash_week(), $gk, (int)$gg['id'], $pts]);
+                if (random_int(1, 100) === 1) $db->prepare('DELETE FROM gscore WHERE wk<?')->execute([ash_week(time() - 8 * 604800)]);
+            }
+        }
+    }
+} catch (Throwable $e) { /* guilda nunca bloqueia o envio do ranking */ }
 $fp = fopen($file, 'c+');
 if (!$fp) out(500, ['error' => 'Could not save']);
 flock($fp, LOCK_EX);

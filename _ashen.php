@@ -119,3 +119,38 @@ function ash_rl_add($bucket, $n = 1) {
     for ($i = 0; $i < $n; $i++) $ins->execute([$bucket, time()]);
 }
 function ash_rl_clear($bucket) { ash_db()->prepare('DELETE FROM rl WHERE b=?')->execute([$bucket]); }
+
+// ---- guildas: esquema e ajudantes compartilhados por guild.php e api.php ----
+function ash_guild_schema($db) {
+    static $done = false; if ($done) return; $done = true;
+    $db->exec('CREATE TABLE IF NOT EXISTS guilds(id INTEGER PRIMARY KEY AUTOINCREMENT, name TEXT NOT NULL, nk TEXT NOT NULL UNIQUE, owner TEXT NOT NULL UNIQUE,
+      mode TEXT NOT NULL DEFAULT "request", preset INTEGER NOT NULL DEFAULT 0, logo BLOB, logo_st TEXT NOT NULL DEFAULT "none", created INTEGER NOT NULL, tag TEXT NOT NULL DEFAULT "")');
+    $cols = array_column($db->query('PRAGMA table_info(guilds)')->fetchAll(PDO::FETCH_ASSOC), 'name');
+    if (!in_array('tag', $cols, true)) $db->exec('ALTER TABLE guilds ADD COLUMN tag TEXT NOT NULL DEFAULT ""');
+    $db->exec('CREATE TABLE IF NOT EXISTS gmembers(k TEXT PRIMARY KEY, gid INTEGER NOT NULL, joined INTEGER NOT NULL)');
+    $db->exec('CREATE INDEX IF NOT EXISTS gm_g ON gmembers(gid)');
+    $db->exec('CREATE TABLE IF NOT EXISTS greq(k TEXT NOT NULL, gid INTEGER NOT NULL, at INTEGER NOT NULL, PRIMARY KEY(k, gid))');
+    $db->exec('CREATE TABLE IF NOT EXISTS gscore(wk TEXT NOT NULL, k TEXT NOT NULL, gid INTEGER NOT NULL, pts INTEGER NOT NULL, PRIMARY KEY(wk, k))');
+    $db->exec('CREATE INDEX IF NOT EXISTS gs_wg ON gscore(wk, gid)');
+    $db->exec('CREATE TABLE IF NOT EXISTS gactive(k TEXT PRIMARY KEY, at INTEGER NOT NULL)');
+    $db->exec('CREATE TABLE IF NOT EXISTS gweeks(wk TEXT PRIMARY KEY, winner INTEGER NOT NULL)');
+    $db->exec('CREATE TABLE IF NOT EXISTS gaward(wk TEXT NOT NULL, k TEXT NOT NULL, skin TEXT NOT NULL, PRIMARY KEY(wk, k))');
+}
+function ash_week($t = null) {   // semana de segunda a domingo, horario de Sao Paulo
+    $d = new DateTime('@' . ($t ?? time())); $d->setTimezone(new DateTimeZone('America/Sao_Paulo')); return $d->format('o-\\WW');
+}
+function ash_token_user($db, $t) {   // chave da conta ou null (nao encerra a requisicao)
+    if (!is_string($t) || strlen($t) !== 48 || !ctype_xdigit($t)) return null;
+    $st = $db->prepare('SELECT k FROM tokens WHERE h=? AND at>?'); $st->execute([hash('sha256', $t), time() - 7776000]);
+    $k = $st->fetchColumn(); return $k === false ? null : (string)$k;
+}
+const G_RM = [1, 1.5, 2, 3, 4];
+function ash_run_points($wave, $kills, $win, $realm, $dg) {
+    $base = ($win ? 1000 : 0) + min($wave, 60) * 10 + intdiv(min($kills, 6000), 10);
+    return (int)round($base * G_RM[$realm % 5] * (1 + 0.1 * $dg));
+}
+function ash_guild_level($db, $gid) {   // nivel pelos membros ATIVOS (enviaram uma run nos ultimos 7 dias)
+    $st = $db->prepare('SELECT COUNT(*) FROM gmembers m JOIN gactive a ON a.k=m.k WHERE m.gid=? AND a.at>?'); $st->execute([$gid, time() - 604800]);
+    $n = (int)$st->fetchColumn(); return [$n >= 20 ? 5 : ($n >= 15 ? 4 : ($n >= 10 ? 3 : ($n >= 5 ? 2 : 1))), $n];
+}
+const G_SOULS = [0, 0, 0.02, 0.04, 0.05];   // por nivel-1: bonus de souls por run
