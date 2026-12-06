@@ -9,7 +9,7 @@ const ACCOUNT_SPRAY = 60; // erros de senha numa conta, somando todos os IPs, em
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') ash_out(405, ['error' => 'Method not allowed']);
 $in = ash_body(100000);
 if ($in === null) ash_out(400, ['error' => 'Bad request']);
-$act = (string)($in['action'] ?? '');
+$act = ash_s($in['action'] ?? '');
 $ip = ash_ip();
 $db = ash_db();
 
@@ -30,7 +30,7 @@ function newToken($db, $k) {
 }
 function tokenUser($db, $token) {   // chave da conta dona do token, ou 401
     if (!is_string($token) || strlen($token) !== 48 || !ctype_xdigit($token)) ash_out(401, ['error' => 'Session expired. Log in again.']);
-    $st = $db->prepare('SELECT k FROM tokens WHERE h=?'); $st->execute([hash('sha256', $token)]);
+    $st = $db->prepare('SELECT k FROM tokens WHERE h=? AND at>?'); $st->execute([hash('sha256', $token), time() - 7776000]);   // sessao vale 90 dias
     $k = $st->fetchColumn();
     if ($k === false) ash_out(401, ['error' => 'Session expired. Log in again.']);
     return (string)$k;
@@ -46,7 +46,7 @@ switch ($act) {
 case 'register': {
     limited(ash_rl('a:' . $ip, 20, 600, 3));
     limited(ash_rl('reg:all', 300, 3600, 1), 'Registration is busy. Try again later.');
-    $user = $in['user'] ?? ''; $pass = (string)($in['pass'] ?? ''); $email = trim((string)($in['email'] ?? ''));
+    $user = $in['user'] ?? ''; $pass = ash_s($in['pass'] ?? ''); $email = trim(ash_s($in['email'] ?? ''));
     if (!validUser($user)) ash_out(400, ['error' => 'Username: 3-16 letters, numbers, _ . -']);
     if (strlen($pass) < 6 || strlen($pass) > 100) ash_out(400, ['error' => 'Password must have at least 6 characters']);
     if ($email !== '' && (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100)) ash_out(400, ['error' => 'Invalid email']);
@@ -65,7 +65,7 @@ case 'register': {
 }
 case 'login': {
     limited(ash_rl('a:' . $ip, 20, 600, 1));
-    $user = (string)($in['user'] ?? ''); $pass = (string)($in['pass'] ?? '');
+    $user = ash_s($in['user'] ?? ''); $pass = ash_s($in['pass'] ?? '');
     $key = strtolower($user); if (strlen($key) > 40) $key = substr($key, 0, 40);
     // bloqueio por conta + dispositivo: quem erra a senha trava so a si mesmo, nao o dono da conta
     $fb = 'f:' . $key . '|' . $ip;
@@ -121,7 +121,7 @@ case 'restore': {
     ash_out(200, $res);
 }
 case 'email': {
-    $email = trim((string)($in['email'] ?? ''));
+    $email = trim(ash_s($in['email'] ?? ''));
     if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 100) ash_out(400, ['error' => 'Invalid email']);
     $k = tokenUser($db, $in['token'] ?? null);
     $db->prepare('UPDATE users SET email=? WHERE k=?')->execute([$email, $k]);
@@ -134,9 +134,10 @@ case 'logout': {
 }
 case 'reset_request': {
     limited(ash_rl('a:' . $ip, 20, 600, 4));
-    $key = strtolower((string)($in['user'] ?? '')); if (strlen($key) > 40) $key = substr($key, 0, 40);
+    $key = strtolower(ash_s($in['user'] ?? '')); if (strlen($key) > 40) $key = substr($key, 0, 40);
     $mail = null; $code = null;
     $u = getUser($db, $key);
+    if ($u && !ash_rl('rr:' . $key, 4, 3600)) ash_out(200, ['ok' => true, 'msg' => 'If that account has an email, a code was sent.']);   // max 4 codigos/hora por conta: segura palpite de codigo e spam no email da vitima
     if ($u && $u['email'] !== '' && time() - (int)$u['rq'] > 60) {
         $code = (string)random_int(100000, 999999); $mail = $u['email'];
         $db->prepare('UPDATE users SET reset_h=?, reset_exp=?, reset_tries=0, rq=? WHERE k=?')->execute([hash('sha256', $code), time() + 900, time(), $key]);
@@ -149,8 +150,8 @@ case 'reset_request': {
 }
 case 'reset_confirm': {
     limited(ash_rl('a:' . $ip, 20, 600, 2));
-    $key = strtolower((string)($in['user'] ?? '')); if (strlen($key) > 40) $key = substr($key, 0, 40);
-    $code = trim((string)($in['code'] ?? '')); $pass = (string)($in['pass'] ?? '');
+    $key = strtolower(ash_s($in['user'] ?? '')); if (strlen($key) > 40) $key = substr($key, 0, 40);
+    $code = trim(ash_s($in['code'] ?? '')); $pass = ash_s($in['pass'] ?? '');
     if (strlen($pass) < 6 || strlen($pass) > 100) ash_out(400, ['error' => 'Password must have at least 6 characters']);
     $hash = password_hash($pass, PASSWORD_DEFAULT);
     tx($db, function () use ($db, $key, $code, $hash) {

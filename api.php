@@ -29,8 +29,8 @@ if ($method === 'POST') {
     if (isset($in['admin'])) {
         if (!ash_rl('adm:' . ash_ip(), 10, 600)) out(429, ['error' => 'Too many attempts. Wait a few minutes.']);
         $kf = $dataDir . '/ashen-admin.key'; $key = is_file($kf) ? trim((string)file_get_contents($kf)) : '';
-        if ($key === '' || !hash_equals($key, (string)($in['key'] ?? ''))) out(403, ['error' => 'Forbidden']);
-        $nm = mb_strtolower(trim((string)($in['name'] ?? ''))); $h = hiddenList();
+        if ($key === '' || !hash_equals($key, ash_s($in['key'] ?? ''))) out(403, ['error' => 'Forbidden']);
+        $nm = mb_strtolower(trim(ash_s($in['name'] ?? ''))); $h = hiddenList();
         if ($in['admin'] === 'hide' && $nm !== '' && mb_strlen($nm) <= 40 && !in_array($nm, $h, true) && count($h) < 500) $h[] = $nm;
         elseif ($in['admin'] === 'unhide') $h = array_values(array_diff($h, [$nm]));
         elseif ($in['admin'] !== 'list' && $in['admin'] !== 'hide') out(400, ['error' => 'Bad command']);
@@ -50,20 +50,20 @@ if ($method === 'GET') {
 }
 if ($method !== 'POST') out(405, ['error' => 'Method not allowed']);
 
-$name  = trim(preg_replace('/[^\p{L}\p{N} _.\-#]/u', '', (string)($in['name'] ?? '')));
+$name  = trim(preg_replace('/[^\p{L}\p{N} _.\-#]/u', '', ash_s($in['name'] ?? '')));
 $name  = mb_substr(preg_replace('/\s+/u', ' ', $name), 0, 18);
 $wave  = (int)($in['wave'] ?? 0);
 $kills = (int)($in['kills'] ?? 0);
 $time  = (int)($in['time'] ?? 0);
 $lvl   = (int)($in['lvl'] ?? 1);
 $win   = !empty($in['win']);
-$hero  = mb_substr(preg_replace('/[^\p{L} ]/u', '', (string)($in['hero'] ?? '')), 0, 14);
+$hero  = mb_substr(preg_replace('/[^\p{L} ]/u', '', ash_s($in['hero'] ?? '')), 0, 14);
 // checagens de plausibilidade (uma onda a cada 30 s; abates e tempo dentro do possivel)
 if (mb_strlen($name) < 2 || $wave < 1 || $wave > ($en ? 200 : 60) || ($en && $wave < 26) || $time < 5 || $time > 7200 || $kills < 0 || $kills > $time * 40 || $lvl < 1 || $lvl > 300
     || (!$sm && $wave > floor($time / 30) + 2) || (!$sm && $win && $time < 700) || ($win && $wave < 25) || !empty($in['tuned'])) out(400, ['error' => 'Invalid score']);   // vitoria exige onda 25 (>= 720 s) sem Summon
 
 // ficha de partida: o tempo declarado nao pode passar do tempo real que o servidor viu desde o inicio da run
-$rid = (string)($in['rid'] ?? '');
+$rid = ash_s($in['rid'] ?? '');
 if (!preg_match('/^[a-f0-9]{32}$/', $rid)) out(400, ['error' => 'Run could not be verified. Reload the game and play a new run.']);
 $db = ash_db();
 if (!ash_rl('p:' . ash_ip(), 1, 10)) out(429, ['error' => 'Wait a few seconds and try again']);

@@ -3,6 +3,7 @@
 // Dados ficam FORA da pasta publica (public_html). Este arquivo nao responde nada se aberto direto.
 if (basename($_SERVER['SCRIPT_FILENAME'] ?? '') === '_ashen.php') { http_response_code(404); exit; }
 
+ini_set('display_errors', '0'); ini_set('log_errors', '1');   // nunca mostrar caminhos/erros ao cliente
 $ASH_POS = strpos(__DIR__, '/public_html');
 define('ASH_DIR', $ASH_POS !== false ? substr(__DIR__, 0, $ASH_POS) : dirname(__DIR__));
 define('ASH_DB', ASH_DIR . '/ashen.sqlite');
@@ -21,13 +22,24 @@ set_exception_handler(function ($e) {   // nunca vaza detalhes internos
 });
 
 function ash_body($max) {   // corpo JSON com limite de tamanho (nao le gigabytes na memoria)
+    ash_origin_check();
     $raw = (string)file_get_contents('php://input', false, null, 0, $max + 1);
     if (strlen($raw) > $max) ash_out(413, ['error' => 'Request too large']);
     $in = json_decode($raw, true);
     return is_array($in) ? $in : null;
 }
 
-function ash_ip() { return hash('sha256', $_SERVER['REMOTE_ADDR'] ?? '0'); }
+function ash_ip() {   // IPv6: agrupa por /64 (um usuario recebe milhoes de enderecos; sem isso o limite por IP seria burlavel)
+    $ip = $_SERVER['REMOTE_ADDR'] ?? '0'; $bin = @inet_pton($ip);
+    if ($bin !== false && strlen($bin) === 16) $ip = 'v6:' . bin2hex(substr($bin, 0, 8));
+    return hash('sha256', $ip);
+}
+function ash_s($v) { return is_string($v) || is_int($v) || is_float($v) ? (string)$v : ''; }   // arrays/objetos viram '' em vez de avisos
+function ash_origin_check() {   // bloqueia POST vindo de outro site (CSRF / uso do navegador da vitima para queimar limites)
+    $o = $_SERVER['HTTP_ORIGIN'] ?? ''; if ($o === '') return;
+    $oh = strtolower((string)parse_url($o, PHP_URL_HOST)); $h = strtolower(preg_replace('/:\d+$/', '', (string)($_SERVER['HTTP_HOST'] ?? '')));
+    if ($oh === '' || $oh !== $h) ash_out(403, ['error' => 'Forbidden']);
+}
 
 function ash_db() {
     static $db = null;
