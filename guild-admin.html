@@ -1,0 +1,13 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="robots" content="noindex"><title>Guild logos</title>
+<style>body{background:#12100e;color:#e8dcc0;font:14px system-ui;padding:20px;max-width:640px;margin:auto}input,button{padding:8px;margin:4px;font:inherit}.it{display:flex;align-items:center;gap:12px;border:1px solid #4a3c28;padding:8px;margin:8px 0}.it img{width:96px;height:96px;image-rendering:auto;background:#222}</style></head><body>
+<h2>Pending guild logos</h2><input id="k" type="password" placeholder="admin key" autocomplete="off"><button id="go">Load</button><p id="m"></p><div id="l"></div>
+<script>
+const $=i=>document.getElementById(i);
+async function call(b){const r=await fetch('guild.php',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.assign({key:$('k').value},b))});return r.json()}
+async function load(){const j=await call({action:'admin_pending'});if(!j.ok){$('m').textContent=j.error||'error';return}$('m').textContent=j.items.length?'':'Nothing pending.';$('l').innerHTML='';
+ for(const it of j.items){const d=document.createElement('div');d.className='it';const im=document.createElement('img');im.src=it.img;const t=document.createElement('b');t.textContent=it.name;
+  const a=document.createElement('button');a.textContent='Approve';const r=document.createElement('button');r.textContent='Reject';
+  a.onclick=async()=>{await call({action:'admin_review',id:it.id,approve:true});load()};r.onclick=async()=>{await call({action:'admin_review',id:it.id,approve:false});load()};
+  d.append(im,t,a,r);$('l').append(d)}}
+$('go').onclick=load;
+</script></body></html>
